@@ -88,6 +88,14 @@ export function StatusBadge({ status }) {
   );
 }
 
+export function ImportantOrderBadge({ important }) {
+  if (!important) {
+    return null;
+  }
+
+  return <span aria-label="Important order" className="important-order-badge">Important</span>;
+}
+
 export function SocketStatusBadge({ status = "disconnected" }) {
   const connected = status === "connected";
   const label = connected ? "Socket online" : "Socket offline";

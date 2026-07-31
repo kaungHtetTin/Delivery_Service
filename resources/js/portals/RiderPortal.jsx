@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { Icon } from "../icons";
 import { deliveryFeeCashDue, formatDeliveryFeeLabel, money, useStoredState } from "../utils";
 import { nextRiderActions } from "../data";
-import { AccountHealthPanel, AddressBlock, InfiniteListFooter, MobileNav, MobilePlaceholder, MobileTopbar, NotificationList, StatusBadge, useInfiniteList } from "../components/shared";
+import { AccountHealthPanel, AddressBlock, ImportantOrderBadge, InfiniteListFooter, MobileNav, MobilePlaceholder, MobileTopbar, NotificationList, StatusBadge, useInfiniteList } from "../components/shared";
 import { bumpQueuedLocationRetry, countQueuedRiderLocations, enqueueRiderLocation, getQueuedRiderLocations, removeQueuedLocation } from "../offlineLocationQueue";
 import { closeRiderGpsStatusNotification, ensureGpsNotificationPermission, isInstalledPwa, showRiderGpsStatusNotification } from "../pwaGpsStatusNotification";
 
@@ -828,7 +828,13 @@ function RiderJobs({ gpsTracking, onOpen, orders, rider }) {
           {orders.length === 0 && <MobilePlaceholder icon="box" title="No active assignments" />}
           {pagedOrders.visibleItems.map((order) => (
             <button className="delivery-list-card rider-job glass" key={order.id} onClick={() => onOpen(order.id)} type="button">
-              <div className="card-row"><span className="order-code">{order.id}</span><StatusBadge status={order.status} /></div>
+              <div className="card-row">
+                <span className="order-code">{order.id}</span>
+                <div className="order-badge-group">
+                  <ImportantOrderBadge important={order.important} />
+                  <StatusBadge status={order.status} />
+                </div>
+              </div>
               <AddressBlock from={order.pickup} to={order.destination} />
               <div className="job-meta">
                 <span><Icon name="wallet" size={14} /> Delivery fee {formatDeliveryFeeLabel(order)}</span>
@@ -883,7 +889,13 @@ function RiderHistory({ onOpen, orders }) {
         {filteredOrders.length === 0 && <MobilePlaceholder icon="clock" title="No matching history" />}
         {pagedOrders.visibleItems.map((order) => (
           <button className="delivery-list-card rider-job glass" key={order.id} onClick={() => onOpen(order.id)} type="button">
-            <div className="card-row"><span className="order-code">{order.id}</span><StatusBadge status={order.status} /></div>
+            <div className="card-row">
+              <span className="order-code">{order.id}</span>
+              <div className="order-badge-group">
+                <ImportantOrderBadge important={order.important} />
+                <StatusBadge status={order.status} />
+              </div>
+            </div>
             <AddressBlock from={order.pickup} to={order.destination} />
             <div className="job-meta">
               <span><Icon name="wallet" size={14} /> Delivery fee {formatDeliveryFeeLabel(order)}</span>
@@ -1022,7 +1034,10 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
       <button className="back-btn" onClick={onBack} type="button"><Icon name="chevronLeft" size={17} /> {history ? "Job history" : "Active assignments"}</button>
       <div className="card-row">
         <div><p className="eyebrow">{history ? "DELIVERY RECORD" : "ACTIVE ASSIGNMENT"}</p><h1>{order.id}</h1></div>
-        <StatusBadge status={order.status} />
+        <div className="order-badge-group">
+          <ImportantOrderBadge important={order.important} />
+          <StatusBadge status={order.status} />
+        </div>
       </div>
       <section className="stop-card glass">
         <div className="stop-heading"><span className="route-marker pickup" /><p className="eyebrow">PICKUP</p></div>

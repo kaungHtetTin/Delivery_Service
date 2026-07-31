@@ -116,6 +116,8 @@ small { color: var(--color-muted); font-size: 11px; }
 .important-order-badge { display: inline-flex; width: fit-content; margin: 4px 0 0; padding: 3px 7px; color: #a85400; background: #fff2d8; border: 1px solid #f2d293; border-radius: 99px; font-size: 9px; font-weight: 800; line-height: 1; text-transform: uppercase; letter-spacing: .05em; }
 .order-detail-badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .order-detail-badges .important-order-badge { margin: 0; }
+.order-badge-group { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.order-badge-group .important-order-badge { margin: 0; }
 
 /* Mobile portals */
 .mobile-app { position: relative; width: min(100%, 500px); min-height: 100vh; margin: auto; padding-top: 57px; background: rgb(255 255 255 / 13%); box-shadow: 0 0 0 1px var(--color-border), 0 0 50px rgb(37 78 84 / 8%); }

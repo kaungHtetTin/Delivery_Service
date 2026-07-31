@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { Icon } from "../icons";
 import { statusLabels } from "../data";
 import { activeStatuses, currentDateLabel, formatDeliveryFeeLabel, money, useStoredState } from "../utils";
-import { AccountHealthPanel, AddressBlock, InfiniteListFooter, MobileNav, MobileTopbar, NotificationList, StatusBadge, useInfiniteList } from "../components/shared";
+import { AccountHealthPanel, AddressBlock, ImportantOrderBadge, InfiniteListFooter, MobileNav, MobileTopbar, NotificationList, StatusBadge, useInfiniteList } from "../components/shared";
 
 const canModifyPendingOrder = (order) => order?.status === "pending";
 const clientLiveTrackingStatuses = new Set(["picked_up", "going_to_delivery", "arrived_at_delivery", "delivered"]);
@@ -222,7 +222,10 @@ function ClientHome({ activeOrder, contactEmail, contactPhone, onCreate, onTrack
           <button className="active-delivery-card glass" onClick={() => onTrack(activeOrder.id)} type="button">
             <div className="card-row">
               <span className="order-code">{activeOrder.id}</span>
-              <StatusBadge status={activeOrder.status} />
+              <div className="order-badge-group">
+                <ImportantOrderBadge important={activeOrder.important} />
+                <StatusBadge status={activeOrder.status} />
+              </div>
             </div>
             <AddressBlock from={activeOrder.pickup} to={activeOrder.destination} />
             <div className="card-footer">
@@ -249,7 +252,10 @@ function ClientHome({ activeOrder, contactEmail, contactPhone, onCreate, onTrack
                 <strong>{order.destination.split(",")[0]}</strong>
                 <small>{order.id} - {order.createdAt}</small>
               </span>
-              <StatusBadge status={order.status} />
+              <div className="order-badge-group">
+                <ImportantOrderBadge important={order.important} />
+                <StatusBadge status={order.status} />
+              </div>
             </button>
           ))}
         </div>
@@ -304,7 +310,10 @@ function ClientOrders({ orders, onDelete, onEdit, onTrack }) {
           <article className="delivery-list-card glass" key={order.id}>
             <div className="card-row">
               <span className="order-code">{order.id}</span>
-              <StatusBadge status={order.status} />
+              <div className="order-badge-group">
+                <ImportantOrderBadge important={order.important} />
+                <StatusBadge status={order.status} />
+              </div>
             </div>
             <AddressBlock from={order.pickup} to={order.destination} />
             <div className="card-footer">
@@ -1021,7 +1030,10 @@ function TrackingView({ mapTileUrl, order, onBack, onDelete, onEdit }) {
       <button className="back-btn" onClick={onBack} type="button"><Icon name="chevronLeft" size={17} /> My deliveries</button>
       <div className="card-row">
         <div><p className="eyebrow">DELIVERY TRACKING</p><h1>{order.id}</h1></div>
-        <StatusBadge status={order.status} />
+        <div className="order-badge-group">
+          <ImportantOrderBadge important={order.important} />
+          <StatusBadge status={order.status} />
+        </div>
       </div>
       <ClientLiveTrackingMap mapTileUrl={mapTileUrl} order={order} />
       <div className="tracking-status glass">
