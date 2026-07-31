@@ -100,6 +100,21 @@ class AndroidRiderApiTest extends TestCase
             ->assertJsonPath('data.0.pickup.phone_uri', 'tel:09790331482');
     }
 
+    public function test_android_bootstrap_disables_socket_when_auth_secret_is_missing(): void
+    {
+        config()->set('services.socket_server.enabled', true);
+        config()->set('services.socket_server.url', 'https://socket.example.test');
+        config()->set('services.socket_server.auth_secret', '');
+
+        $this->actingAsAndroidRider();
+
+        $this->getJson('/api/android/rider/bootstrap')
+            ->assertOk()
+            ->assertJsonPath('app_config.socket_enabled', false)
+            ->assertJsonPath('app_config.socket_url', 'https://socket.example.test')
+            ->assertJsonPath('app_config.socket_auth_configured', false);
+    }
+
     public function test_android_rider_can_progress_assigned_job_and_complete_cash_collection(): void
     {
         [$user, $rider] = $this->actingAsAndroidRider();

@@ -92,6 +92,7 @@ Response `200`:
     "socket_url": "https://delivery-socket.example.com",
     "socket_path": "/socket.io",
     "socket_token_endpoint": "https://your-domain.com/api/realtime/token",
+    "socket_auth_configured": true,
     "gps": {
       "active_statuses": ["online", "available", "busy"],
       "moving_interval_seconds": 15,
@@ -856,6 +857,7 @@ Recommended event handling:
 - On `order:status-updated`, refetch job detail and bootstrap counters.
 - On `notification:created`, refetch notifications or increment unread badge.
 - When socket token expires, call `GET /api/realtime/token` again and reconnect.
+- Only request `GET /api/realtime/token` when `app_config.socket_enabled` is `true`. If `socket_auth_configured` is `false`, the server cannot sign realtime tokens yet.
 
 Important server config:
 

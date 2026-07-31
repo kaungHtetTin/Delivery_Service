@@ -130,6 +130,11 @@ Route::middleware(['auth:sanctum', 'role:rider,office_admin,super_admin'])->grou
         ->middleware('throttle:rider-locations');
 });
 
+Route::middleware(['auth:sanctum', 'role:rider'])->group(function () {
+    Route::get('delivery-orders/{deliveryOrder}/transfer-candidates', [DeliveryOrderController::class, 'transferCandidates']);
+    Route::post('delivery-orders/{deliveryOrder}/transfer', [DeliveryOrderController::class, 'transfer']);
+});
+
 Route::prefix('android/rider')
     ->middleware(['auth:sanctum', 'role:rider'])
     ->group(function () {

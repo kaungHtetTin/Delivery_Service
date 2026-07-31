@@ -870,7 +870,11 @@ function OrderTable({ onDelete, onEdit, orders, riders, selectOrder }) {
             const creator = formatOrderCreator(order);
             return (
               <tr key={order.id} onClick={() => selectOrder(order.id)}>
-                <td><strong>{order.id}</strong><small>{order.createdAt}</small></td>
+                <td>
+                  <strong>{order.id}</strong>
+                  {order.important && <span className="important-order-badge">Important</span>}
+                  <small>{order.createdAt}</small>
+                </td>
                 <td>
                   <div className="creator-cell">
                     <CreatorSourceBadge compact type={creator.badge} />
@@ -2007,7 +2011,10 @@ function OrderDrawer({ order, riders, close, onAssign, onDelete, onEdit }) {
   return (
     <aside className="drawer glass">
       <div className="drawer-header"><div><p className="eyebrow">ORDER DETAIL</p><h2>{order.id}</h2></div><button className="icon-btn" onClick={close} type="button"><Icon name="close" /></button></div>
-      <StatusBadge status={order.status} />
+      <div className="order-detail-badges">
+        <StatusBadge status={order.status} />
+        {order.important && <span className="important-order-badge">Important</span>}
+      </div>
       <AddressBlock from={order.pickup} to={order.destination} />
       <section>
         <p className="eyebrow">ORDER CREATOR</p>
@@ -2109,6 +2116,7 @@ function OrderEditorModal({ close, onSave, order }) {
     category: order.category || "Package",
     quantity: order.quantity || 1,
     fragile: Boolean(order.fragile),
+    important: Boolean(order.important),
     paymentMethod: order.paymentMethod || "Cash",
     fee: order.fee ?? "",
     codEnabled: Boolean(order.codEnabled),
@@ -2120,6 +2128,8 @@ function OrderEditorModal({ close, onSave, order }) {
   });
   const [submitting, setSubmitting] = useState(false);
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const hasPickupContact = Boolean(form.pickupContact.trim());
+  const hasPickupAddress = Boolean(form.pickup.trim());
 
   return (
     <div className="modal-backdrop">
@@ -2156,38 +2166,46 @@ function OrderEditorModal({ close, onSave, order }) {
           )}
           {!isNewOrder && (
             <>
-              <CrudField label="Requester name" onChange={(value) => update("client", value)} value={form.client} />
-              <CrudField label="Requester phone" onChange={(value) => update("clientPhone", value)} value={form.clientPhone} />
+              <CrudField label="Requester name" onChange={(value) => update("client", value)} optional value={form.client} />
+              <CrudField label="Requester phone" onChange={(value) => update("clientPhone", value)} optional value={form.clientPhone} />
             </>
           )}
-          <CrudField label="Pickup contact" onChange={(value) => update("pickupContact", value)} required value={form.pickupContact} />
+          <p className="field-pair-hint span-2">Enter at least one: pickup contact or pickup address.</p>
+          <CrudField label="Pickup contact" onChange={(value) => update("pickupContact", value)} optional={hasPickupAddress} required={!hasPickupAddress} value={form.pickupContact} />
           <CrudField label="Pickup phone" onChange={(value) => update("pickupPhone", value)} required value={form.pickupPhone} />
-          <CrudField className="span-2" label="Pickup address" onChange={(value) => update("pickup", value)} required value={form.pickup} />
-          <CrudField label="Destination name" onChange={(value) => update("receiver", value)} value={form.receiver} />
-          <CrudField label="Destination phone" onChange={(value) => update("receiverPhone", value)} value={form.receiverPhone} />
-          <CrudField className="span-2" label="Destination address" onChange={(value) => update("destination", value)} value={form.destination} />
-          <CrudField label="Product" onChange={(value) => update("product", value)} required value={form.product} />
-          <CrudField label="Category" onChange={(value) => update("category", value)} value={form.category} />
-          <CrudField inputMode="numeric" label="Quantity" onChange={(value) => update("quantity", value)} value={form.quantity} />
-          <label className="switch-row glass">
-            <span><strong>Fragile item</strong><small>Mark package as fragile for handling</small></span>
-            <input checked={form.fragile} onChange={(event) => update("fragile", event.target.checked)} type="checkbox" />
-            <i />
-          </label>
+          <CrudField className="span-2" label="Pickup address" onChange={(value) => update("pickup", value)} optional={hasPickupContact} required={!hasPickupContact} value={form.pickup} />
+          <CrudField label="Destination name" onChange={(value) => update("receiver", value)} optional value={form.receiver} />
+          <CrudField label="Destination phone" onChange={(value) => update("receiverPhone", value)} optional value={form.receiverPhone} />
+          <CrudField className="span-2" label="Destination address" onChange={(value) => update("destination", value)} optional value={form.destination} />
+          <CrudField label="Product name" onChange={(value) => update("product", value)} optional value={form.product} />
+          <CrudField label="Category" onChange={(value) => update("category", value)} optional value={form.category} />
+          <CrudField inputMode="numeric" label="Quantity" onChange={(value) => update("quantity", value)} optional value={form.quantity} />
           <CrudSelect label="Fee payment" onChange={(value) => update("paymentMethod", value)} options={["Cash", "Banking"]} value={form.paymentMethod} />
-          <CrudField inputMode="numeric" label="Delivery fee (optional)" onChange={(value) => update("fee", value)} placeholder="Rider sets final fee" value={form.fee} />
-          <label className="switch-row glass">
-            <span><strong>Product COD</strong><small>Rider collects product payment separately</small></span>
-            <input checked={form.codEnabled} onChange={(event) => update("codEnabled", event.target.checked)} type="checkbox" />
-            <i />
-          </label>
+          <CrudField inputMode="numeric" label="Delivery fee" onChange={(value) => update("fee", value)} optional placeholder="Rider sets final fee" value={form.fee} />
           {form.codEnabled && (
-            <CrudField inputMode="numeric" label="COD amount (MMK)" onChange={(value) => update("cod", value)} value={form.cod} />
+            <CrudField inputMode="numeric" label="COD amount (MMK)" onChange={(value) => update("cod", value)} optional value={form.cod} />
           )}
           <CrudSelect label="Order status" onChange={(value) => update("status", value)} options={["pending", "rider_assigned", "rider_accepted", "picked_up", "delivered", "completed", "failed", "cancelled"]} value={form.status} />
           <CrudSelect label="Fee status" onChange={(value) => update("paymentStatus", value)} options={["unpaid", "paid"]} value={form.paymentStatus} />
-          <CrudField className="span-2" label="Client note" onChange={(value) => update("note", value)} value={form.note} />
-          <CrudField className="span-2" label="Internal note" onChange={(value) => update("internalNote", value)} value={form.internalNote} />
+          <div className="order-toggle-grid span-2">
+            <label className="switch-row glass">
+              <span><strong>Important order</strong><small>Flag this order for extra attention</small></span>
+              <input checked={form.important} onChange={(event) => update("important", event.target.checked)} type="checkbox" />
+              <i />
+            </label>
+            <label className="switch-row glass">
+              <span><strong>Fragile item</strong><small>Mark package as fragile for handling</small></span>
+              <input checked={form.fragile} onChange={(event) => update("fragile", event.target.checked)} type="checkbox" />
+              <i />
+            </label>
+            <label className="switch-row glass">
+              <span><strong>Product COD</strong><small>Rider collects product payment separately</small></span>
+              <input checked={form.codEnabled} onChange={(event) => update("codEnabled", event.target.checked)} type="checkbox" />
+              <i />
+            </label>
+          </div>
+          <CrudField className="span-2" label="Client note" onChange={(value) => update("note", value)} optional value={form.note} />
+          <CrudField className="span-2" label="Internal note" onChange={(value) => update("internalNote", value)} optional value={form.internalNote} />
         </div>
         <div className="modal-actions">
           <button className="btn secondary" onClick={close} type="button">Cancel</button>
@@ -2689,10 +2707,10 @@ function CrudModal({ children, close, error = "", eyebrow, onSave, setSubmitting
   );
 }
 
-function CrudField({ className = "", disabled = false, inputMode, label, onChange, required = false, type = "text", value }) {
+function CrudField({ className = "", disabled = false, inputMode, label, onChange, optional = false, required = false, type = "text", value }) {
   return (
     <label className={`form-field ${className}`}>
-      <span>{label}</span>
+      <span className="form-field-label">{label}{optional && <small>Optional</small>}</span>
       <input disabled={disabled} inputMode={inputMode} onChange={(event) => onChange(event.target.value)} required={required} type={type} value={value} />
     </label>
   );

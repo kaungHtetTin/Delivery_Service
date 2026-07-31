@@ -91,9 +91,13 @@ class RealtimeSocketPublisher
         ]);
     }
 
-    public function orderAssigned(DeliveryOrder $order): void
+    public function orderAssigned(DeliveryOrder $order, ?int $previousRiderId = null): void
     {
-        $this->publish('order.assigned', $this->orderPayload($order));
+        $recipients = $previousRiderId
+            ? ['rooms' => ["rider:{$previousRiderId}"]]
+            : [];
+
+        $this->publish('order.assigned', $this->orderPayload($order), $recipients);
     }
 
     public function orderStatusUpdated(DeliveryOrder $order): void

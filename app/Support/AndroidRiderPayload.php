@@ -25,6 +25,11 @@ class AndroidRiderPayload
         $settings = SystemSetting::query()
             ->whereIn('key', ['app_name', 'brand_color', 'app_icon'])
             ->pluck('value', 'key');
+        $socketUrl = (string) config('services.socket_server.url');
+        $socketAuthConfigured = filled(config('services.socket_server.auth_secret'));
+        $socketEnabled = filter_var(config('services.socket_server.enabled'), FILTER_VALIDATE_BOOL)
+            && $socketUrl !== ''
+            && $socketAuthConfigured;
 
         return [
             'app_name' => $settings->get('app_name') ?: 'FlowDrop Delivery',
@@ -32,10 +37,11 @@ class AndroidRiderPayload
             'brand_color' => $settings->get('brand_color') ?: '#087f74',
             'app_icon_url' => $settings->get('app_icon') ?: url('/pwa-icon-192.png'),
             'map_tile_url' => url('/map-tiles/{z}/{x}/{y}'),
-            'socket_enabled' => (bool) config('services.socket_server.enabled'),
-            'socket_url' => config('services.socket_server.url'),
+            'socket_enabled' => $socketEnabled,
+            'socket_url' => $socketUrl,
             'socket_path' => '/socket.io',
             'socket_token_endpoint' => url('/api/realtime/token'),
+            'socket_auth_configured' => $socketAuthConfigured,
             'gps' => [
                 'active_statuses' => ['online', 'available', 'busy'],
                 'moving_interval_seconds' => 15,

@@ -58,6 +58,34 @@ class RealtimeSocketPublisherTest extends TestCase
         $this->assertTrue(true);
     }
 
+    public function test_transferred_order_event_refreshes_the_previous_riders_room(): void
+    {
+        config()->set('services.socket_server.enabled', true);
+        config()->set('services.socket_server.url', 'http://socket.test');
+        config()->set('services.socket_server.key', 'test-key');
+
+        $nextRider = Rider::create([
+            'code' => 'R-SOCKET-TRANSFER',
+            'name' => 'Socket Transfer Rider',
+            'phone' => '09 111 222 550',
+            'status' => 'busy',
+        ]);
+        $order = DeliveryOrder::create($this->orderPayload() + [
+            'rider_id' => $nextRider->id,
+            'status' => 'picked_up',
+        ]);
+
+        Http::fake(['socket.test/events' => Http::response(['ok' => true])]);
+
+        app(RealtimeSocketPublisher::class)->orderAssigned($order, 99);
+
+        Http::assertSent(function ($request) use ($nextRider) {
+            return $request['type'] === 'order.assigned'
+                && (int) $request['data']['rider_id'] === (int) $nextRider->id
+                && $request['recipients']['rooms'] === ['rider:99'];
+        });
+    }
+
     public function test_rider_location_payload_is_hidden_from_client_before_pickup(): void
     {
         config()->set('services.socket_server.enabled', true);

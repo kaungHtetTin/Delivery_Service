@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\Shop;
 use App\Models\SystemSetting;
 use App\Notifications\OrderActivityNotification;
+use App\Services\FirebaseCloudMessaging;
 use Database\Seeders\DeliveryDemoSeeder;
 use Database\Seeders\SystemSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -61,7 +62,8 @@ class DeliveryOrderApiTest extends TestCase
             $payload['client_phone'],
             $payload['receiver_name'],
             $payload['receiver_phone'],
-            $payload['receiver_address']
+            $payload['receiver_address'],
+            $payload['product_name']
         );
 
         $this->postJson('/api/delivery-orders', $payload)
@@ -70,7 +72,8 @@ class DeliveryOrderApiTest extends TestCase
             ->assertJsonPath('client_phone', '')
             ->assertJsonPath('receiver_name', '')
             ->assertJsonPath('receiver_phone', '')
-            ->assertJsonPath('receiver_address', '');
+            ->assertJsonPath('receiver_address', '')
+            ->assertJsonPath('product_name', '');
 
         $this->assertDatabaseHas('delivery_orders', [
             'client_name' => '',
@@ -78,7 +81,69 @@ class DeliveryOrderApiTest extends TestCase
             'receiver_name' => '',
             'receiver_phone' => '',
             'receiver_address' => '',
+            'product_name' => '',
         ]);
+    }
+
+    public function test_client_can_create_an_important_delivery_request_without_a_product_name()
+    {
+        $this->actingAsRole(User::ROLE_CLIENT);
+        $payload = $this->validOrderPayload();
+        unset($payload['product_name']);
+        $payload['is_important'] = true;
+
+        $this->postJson('/api/delivery-orders', $payload)
+            ->assertCreated()
+            ->assertJsonPath('product_name', '')
+            ->assertJsonPath('is_important', true);
+    }
+
+    public function test_office_order_requires_a_pickup_contact_or_pickup_address()
+    {
+        $this->actingAsRole(User::ROLE_OFFICE_ADMIN);
+
+        $contactOnly = $this->validOrderPayload();
+        unset($contactOnly['pickup_address']);
+        $this->postJson('/api/delivery-orders', $contactOnly)
+            ->assertCreated()
+            ->assertJsonPath('pickup_contact_name', 'Linn Fashion')
+            ->assertJsonPath('pickup_address', '');
+
+        $addressOnly = $this->validOrderPayload();
+        unset($addressOnly['pickup_contact_name']);
+        $this->postJson('/api/delivery-orders', $addressOnly)
+            ->assertCreated()
+            ->assertJsonPath('pickup_contact_name', '')
+            ->assertJsonPath('pickup_address', 'Kabar Aye Market, Yankin');
+
+        $missingBoth = $this->validOrderPayload();
+        unset($missingBoth['pickup_contact_name'], $missingBoth['pickup_address']);
+        $this->postJson('/api/delivery-orders', $missingBoth)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['pickup_contact_name', 'pickup_address']);
+    }
+
+    public function test_office_can_create_and_update_an_important_order()
+    {
+        $this->actingAsRole(User::ROLE_OFFICE_ADMIN);
+
+        $orderId = $this->postJson('/api/delivery-orders', array_merge($this->validOrderPayload(), [
+            'is_important' => true,
+        ]))
+            ->assertCreated()
+            ->assertJsonPath('is_important', true)
+            ->json('id');
+
+        $this->assertDatabaseHas('delivery_orders', [
+            'id' => $orderId,
+            'is_important' => true,
+        ]);
+
+        $this->patchJson("/api/delivery-orders/{$orderId}", [
+            'is_important' => false,
+        ])
+            ->assertOk()
+            ->assertJsonPath('is_important', false);
     }
 
     public function test_office_can_assign_an_available_rider()
@@ -536,6 +601,170 @@ class DeliveryOrderApiTest extends TestCase
             'id' => $nextRider->id,
             'status' => 'busy',
         ]);
+    }
+
+    public function test_rider_can_search_eligible_transfer_candidates_without_exposing_the_full_rider_record()
+    {
+        $riderUser = $this->actingAsRole(User::ROLE_RIDER);
+        $currentRider = $this->createRider([
+            'code' => 'R-CURRENT',
+            'phone' => '09 111 222 330',
+            'status' => 'busy',
+            'user_id' => $riderUser->id,
+        ]);
+        $matchingRider = $this->createRider([
+            'code' => 'R-SEARCH',
+            'name' => 'Aye Aye',
+            'phone' => '09 111 222 331',
+            'current_area' => 'Yankin',
+        ]);
+        $this->createRider([
+            'code' => 'R-OFFLINE',
+            'name' => 'Aye Offline',
+            'phone' => '09 111 222 332',
+            'status' => 'offline',
+            'current_area' => 'Yankin',
+        ]);
+        $order = DeliveryOrder::create($this->validOrderPayload() + [
+            'status' => 'picked_up',
+            'rider_id' => $currentRider->id,
+        ]);
+
+        $this->getJson("/api/delivery-orders/{$order->id}/transfer-candidates?search=Aye&per_page=5")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $matchingRider->id)
+            ->assertJsonPath('data.0.code', 'R-SEARCH')
+            ->assertJsonPath('data.0.active_orders_count', 0)
+            ->assertJsonMissingPath('data.0.email')
+            ->assertJsonMissingPath('data.0.cash_held')
+            ->assertJsonMissingPath('data.0.latest_location');
+    }
+
+    public function test_rider_can_transfer_an_active_order_and_preserve_its_workflow_status()
+    {
+        config()->set('services.firebase.push_enabled', true);
+        $client = $this->createUser([
+            'email' => 'transfer-client@example.test',
+            'role' => User::ROLE_CLIENT,
+        ]);
+        $currentRiderUser = $this->actingAsRole(User::ROLE_RIDER);
+        $currentRider = $this->createRider([
+            'code' => 'R-TRANSFER-FROM',
+            'phone' => '09 111 222 340',
+            'status' => 'busy',
+            'user_id' => $currentRiderUser->id,
+        ]);
+        $nextRiderUser = $this->createUser([
+            'email' => 'transfer-rider@example.test',
+            'role' => User::ROLE_RIDER,
+        ]);
+        $nextRider = $this->createRider([
+            'code' => 'R-TRANSFER-TO',
+            'name' => 'Next Rider',
+            'phone' => '09 111 222 341',
+            'status' => 'available',
+            'user_id' => $nextRiderUser->id,
+        ]);
+        $currentRiderUser->pushSubscriptions()->create([
+            'token' => 'source-rider-transfer-token',
+            'platform' => 'web',
+        ]);
+        $nextRiderUser->pushSubscriptions()->create([
+            'token' => 'target-rider-transfer-token',
+            'platform' => 'android',
+        ]);
+        $order = DeliveryOrder::create($this->validOrderPayload() + [
+            'client_user_id' => $client->id,
+            'status' => 'picked_up',
+            'rider_id' => $currentRider->id,
+        ]);
+        $messaging = $this->mock(FirebaseCloudMessaging::class);
+        $messaging
+            ->shouldReceive('sendToTokens')
+            ->once()
+            ->withArgs(function ($tokens, $message) use ($order) {
+                return collect($tokens)->values()->all() === ['target-rider-transfer-token']
+                    && $message['title'] === 'Transferred delivery'
+                    && $message['link'] === url('/rider')
+                    && $message['data']['kind'] === 'new_assignment'
+                    && (int) $message['data']['order_id'] === (int) $order->id;
+            });
+
+        $this->postJson("/api/delivery-orders/{$order->id}/transfer", [
+            'rider_id' => $nextRider->id,
+            'note' => 'Handoff at Yankin Centre.',
+        ])
+            ->assertOk()
+            ->assertJsonPath('status', 'picked_up')
+            ->assertJsonPath('rider.id', $nextRider->id);
+
+        $this->assertDatabaseHas('delivery_orders', [
+            'id' => $order->id,
+            'rider_id' => $nextRider->id,
+            'status' => 'picked_up',
+        ]);
+        $this->assertDatabaseHas('riders', [
+            'id' => $currentRider->id,
+            'status' => 'available',
+        ]);
+        $this->assertDatabaseHas('riders', [
+            'id' => $nextRider->id,
+            'status' => 'busy',
+        ]);
+        $this->assertDatabaseHas('order_status_histories', [
+            'delivery_order_id' => $order->id,
+            'status' => 'picked_up',
+            'actor_type' => User::ROLE_RIDER,
+            'actor_id' => $currentRiderUser->id,
+            'note' => 'Handoff at Yankin Centre.',
+        ]);
+        $this->assertDatabaseHas('admin_logs', [
+            'action' => 'delivery_order_transferred',
+            'subject_id' => $order->id,
+            'actor_id' => $currentRiderUser->id,
+        ]);
+        $this->assertSame('Transferred delivery', $nextRiderUser->notifications()->first()->data['title']);
+        $this->assertSame('Delivery rider changed', $client->notifications()->first()->data['title']);
+    }
+
+    public function test_rider_cannot_transfer_another_riders_order_or_a_finished_handoff()
+    {
+        $riderUser = $this->actingAsRole(User::ROLE_RIDER);
+        $currentRider = $this->createRider([
+            'code' => 'R-TRANSFER-AUTH',
+            'phone' => '09 111 222 350',
+            'status' => 'busy',
+            'user_id' => $riderUser->id,
+        ]);
+        $otherRider = $this->createRider([
+            'code' => 'R-TRANSFER-OTHER',
+            'phone' => '09 111 222 351',
+            'status' => 'busy',
+        ]);
+        $targetRider = $this->createRider([
+            'code' => 'R-TRANSFER-TARGET',
+            'phone' => '09 111 222 352',
+        ]);
+        $otherOrder = DeliveryOrder::create($this->validOrderPayload() + [
+            'status' => 'rider_assigned',
+            'rider_id' => $otherRider->id,
+        ]);
+        $deliveredOrder = DeliveryOrder::create($this->validOrderPayload() + [
+            'status' => 'delivered',
+            'rider_id' => $currentRider->id,
+        ]);
+
+        $this->getJson("/api/delivery-orders/{$otherOrder->id}/transfer-candidates")
+            ->assertForbidden();
+        $this->postJson("/api/delivery-orders/{$otherOrder->id}/transfer", [
+            'rider_id' => $targetRider->id,
+        ])->assertForbidden();
+        $this->postJson("/api/delivery-orders/{$deliveredOrder->id}/transfer", [
+            'rider_id' => $targetRider->id,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('order');
     }
 
     public function test_rider_can_report_a_gps_location()

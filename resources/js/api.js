@@ -344,6 +344,7 @@ export function mapOrder(order) {
     category: order.product_category || "Package",
     quantity: order.quantity,
     fragile: order.is_fragile,
+    important: Boolean(order.is_important),
     note: order.client_note || order.special_handling_note || "",
     status: order.status,
     paymentStatus: order.payment_status,
@@ -1039,6 +1040,38 @@ export async function assignDeliveryOrder(order, rider) {
   return mapOrder(response);
 }
 
+export async function fetchRiderTransferCandidates(order, { page = 1, perPage = 15, search = "" } = {}) {
+  const query = new URLSearchParams({
+    page: String(page),
+    per_page: String(perPage),
+  });
+
+  if (search.trim()) {
+    query.set("search", search.trim());
+  }
+
+  const response = await request(`/delivery-orders/${order._apiId}/transfer-candidates?${query.toString()}`);
+
+  return {
+    hasMore: Number(response.current_page || page) < Number(response.last_page || 1),
+    items: (response.data || []).map(mapRider),
+    page: Number(response.current_page || page),
+    total: Number(response.total || 0),
+  };
+}
+
+export async function transferDeliveryOrder(order, rider, note = "") {
+  const response = await request(`/delivery-orders/${order._apiId}/transfer`, {
+    method: "POST",
+    body: JSON.stringify({
+      rider_id: rider._apiId,
+      note: note.trim() || null,
+    }),
+  });
+
+  return mapOrder(response);
+}
+
 export async function updateDeliveryOrderStatus(order, status, deliveryFee, note = "", details = {}) {
   const body = {
     status,
@@ -1090,6 +1123,7 @@ function orderPayload(order) {
     product_category: order.category,
     quantity: Number(order.quantity || 1),
     is_fragile: Boolean(order.fragile),
+    ...(order.important !== undefined ? { is_important: Boolean(order.important) } : {}),
     delivery_fee_payment_method: deliveryFeePaymentMethodValue(order.paymentMethod),
     ...(order.codEnabled !== undefined
       ? {

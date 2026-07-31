@@ -37,6 +37,7 @@ import {
   fetchOrders,
   fetchRealtimeToken,
   fetchReportSummary,
+  fetchRiderTransferCandidates,
   fetchRiders,
   fetchSettings,
   fetchSystemHealth,
@@ -54,6 +55,7 @@ import {
   sendRiderLocation,
   startRiderActive,
   stopRiderActive,
+  transferDeliveryOrder,
   updateClientAddress,
   updateClientShop,
   updateCommissionRule,
@@ -230,14 +232,19 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
 
   const handleRealtimeEvent = useCallback((eventName, payload = {}) => {
     if (portal === "rider" && eventName === "order:assigned") {
-      playWorkflowSound("rider_assignment", `rider_assignment:${payload.order_id || payload.id || payload.code || ""}`);
+      const assignedRiderId = payload.rider_id || payload.riderId;
+      const currentRiderId = riders[0]?._apiId;
+
+      if (String(assignedRiderId || "") === String(currentRiderId || "")) {
+        playWorkflowSound("rider_assignment", `rider_assignment:${payload.order_id || payload.id || payload.code || ""}`);
+      }
       return;
     }
 
     if (portal === "client" && eventName === "order:status-updated" && payload.status === "delivered") {
       playWorkflowSound("client_delivered", `client_delivered:${payload.order_id || payload.id || payload.code || ""}`);
     }
-  }, [playWorkflowSound, portal]);
+  }, [playWorkflowSound, portal, riders]);
 
   const clearAuth = () => {
     setAuth(null);
@@ -996,6 +1003,32 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
     return updatedOrder;
   };
 
+  const searchRiderTransferCandidates = useCallback(async (orderId, options = {}) => {
+    const order = orders.find((item) => item.id === orderId);
+
+    if (!order?._apiId) {
+      return { hasMore: false, items: [], page: 1, total: 0 };
+    }
+
+    return fetchRiderTransferCandidates(order, options);
+  }, [orders]);
+
+  const transferOrder = async (orderId, rider, note = "") => {
+    const order = orders.find((item) => item.id === orderId);
+
+    if (!order?._apiId || !rider?._apiId) {
+      return;
+    }
+
+    const transferredOrder = await transferDeliveryOrder(order, rider, note);
+
+    setOrders((current) => current.map((item) => item.id === orderId ? transferredOrder : item));
+    setRiders(await fetchRiders());
+    setNotifications(await fetchNotifications());
+
+    return transferredOrder;
+  };
+
   const markNotificationRead = async (notificationId) => {
     const updatedNotification = await markNotificationReadRequest(notificationId);
 
@@ -1110,8 +1143,10 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
           pushStatus={pushStatus}
           riders={riders}
           saveProfile={saveCurrentUserProfile}
+          searchTransferCandidates={searchRiderTransferCandidates}
           socketStatus={socketStatus}
           theme={theme}
+          transferOrder={transferOrder}
           user={auth.user}
         />
       )}

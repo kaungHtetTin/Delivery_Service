@@ -25,6 +25,18 @@ use Illuminate\Validation\ValidationException;
 
 class DeliveryOrderController extends Controller
 {
+    private const ASSIGNABLE_RIDER_STATUSES = ['available', 'online', 'busy'];
+
+    private const RIDER_TRANSFERABLE_ORDER_STATUSES = [
+        'rider_assigned',
+        'rider_accepted',
+        'going_to_pickup',
+        'arrived_at_pickup',
+        'picked_up',
+        'going_to_delivery',
+        'arrived_at_delivery',
+    ];
+
     private const CLIENT_VISIBLE_RIDER_LOCATION_STATUSES = [
         'picked_up',
         'going_to_delivery',
@@ -77,8 +89,10 @@ class DeliveryOrderController extends Controller
 
         $order = DB::transaction(function () use ($request, $clientUser) {
             $attributes = $request->validated();
+            $this->normalizeOptionalPickupFields($attributes);
             $this->normalizeOptionalRequesterFields($attributes);
             $this->normalizeOptionalDestinationFields($attributes);
+            $this->normalizeOptionalProductName($attributes);
             $attributes['client_user_id'] = $clientUser?->role === User::ROLE_CLIENT
                 ? $clientUser->id
                 : null;
@@ -177,8 +191,14 @@ class DeliveryOrderController extends Controller
             : $this->officeUpdateRules()
         );
 
+        if (! $isClient) {
+            $this->ensurePickupContactOrAddress($deliveryOrder, $validated);
+        }
+
+        $this->normalizeOptionalPickupFields($validated, false);
         $this->normalizeOptionalRequesterFields($validated, false);
         $this->normalizeOptionalDestinationFields($validated, false);
+        $this->normalizeOptionalProductName($validated, false);
 
         if (array_key_exists('product_payment_method', $validated) && $validated['product_payment_method'] === 'already_paid') {
             $validated['cod_amount'] = 0;
@@ -376,6 +396,169 @@ class DeliveryOrderController extends Controller
         return response()->json($freshOrder);
     }
 
+    public function transferCandidates(Request $request, DeliveryOrder $deliveryOrder): JsonResponse
+    {
+        $currentRider = $this->authorizeRiderTransfer($request, $deliveryOrder);
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:5', 'max:30'],
+        ]);
+        $search = trim($validated['search'] ?? '');
+        $perPage = (int) ($validated['per_page'] ?? 15);
+
+        $riders = Rider::query()
+            ->select([
+                'id',
+                'code',
+                'name',
+                'phone',
+                'status',
+                'vehicle_type',
+                'current_area',
+                'last_active_at',
+            ])
+            ->withCount(['deliveryOrders as active_orders_count' => function ($query) {
+                $query->whereNotIn('status', ['completed', 'failed', 'cancelled']);
+            }])
+            ->whereKeyNot($currentRider->id)
+            ->whereIn('status', self::ASSIGNABLE_RIDER_STATUSES)
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query
+                        ->where('name', 'like', "%{$search}%")
+                        ->orWhere('code', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%")
+                        ->orWhere('current_area', 'like', "%{$search}%");
+                });
+            })
+            ->orderByRaw("CASE status WHEN 'available' THEN 0 WHEN 'online' THEN 1 ELSE 2 END")
+            ->orderBy('active_orders_count')
+            ->orderBy('name')
+            ->paginate($perPage);
+
+        return response()->json($riders);
+    }
+
+    public function transfer(Request $request, DeliveryOrder $deliveryOrder): JsonResponse
+    {
+        $currentRider = $this->authorizeRiderTransfer($request, $deliveryOrder);
+        $validated = $request->validate([
+            'rider_id' => ['required', 'integer', 'exists:riders,id'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        if ((int) $validated['rider_id'] === (int) $currentRider->id) {
+            throw ValidationException::withMessages([
+                'rider_id' => 'Select another rider for this transfer.',
+            ]);
+        }
+
+        $nextRider = Rider::findOrFail($validated['rider_id']);
+
+        if (! in_array($nextRider->status, self::ASSIGNABLE_RIDER_STATUSES, true)) {
+            throw ValidationException::withMessages([
+                'rider_id' => 'This rider is no longer available for transfers. Search and select another rider.',
+            ]);
+        }
+
+        DB::transaction(function () use ($request, $deliveryOrder, $currentRider, $nextRider, $validated) {
+            $lockedOrder = DeliveryOrder::query()->lockForUpdate()->findOrFail($deliveryOrder->id);
+
+            if ((int) $lockedOrder->rider_id !== (int) $currentRider->id) {
+                throw ValidationException::withMessages([
+                    'order' => 'This order has already been transferred or reassigned.',
+                ]);
+            }
+
+            if (! in_array($lockedOrder->status, self::RIDER_TRANSFERABLE_ORDER_STATUSES, true)) {
+                throw ValidationException::withMessages([
+                    'order' => 'This order can no longer be transferred from its current status.',
+                ]);
+            }
+
+            $lockedNextRider = Rider::query()->lockForUpdate()->findOrFail($nextRider->id);
+
+            if (! in_array($lockedNextRider->status, self::ASSIGNABLE_RIDER_STATUSES, true)) {
+                throw ValidationException::withMessages([
+                    'rider_id' => 'This rider is no longer available for transfers. Search and select another rider.',
+                ]);
+            }
+
+            $lockedOrder->update([
+                'rider_id' => $lockedNextRider->id,
+                'assigned_at' => now(),
+            ]);
+            $lockedOrder->statusHistories()->create([
+                'status' => $lockedOrder->status,
+                'actor_type' => User::ROLE_RIDER,
+                'actor_id' => $request->user()->id,
+                'note' => $validated['note'] ?? null,
+                'metadata' => [
+                    'event' => 'rider_transfer',
+                    'previous_rider_id' => $currentRider->id,
+                    'rider_id' => $lockedNextRider->id,
+                ],
+            ]);
+            $lockedNextRider->update(['status' => 'busy']);
+
+            AdminLog::create([
+                'action' => 'delivery_order_transferred',
+                'subject_type' => DeliveryOrder::class,
+                'subject_id' => $lockedOrder->id,
+                'actor_type' => User::ROLE_RIDER,
+                'actor_id' => $request->user()->id,
+                'metadata' => [
+                    'previous_rider_id' => $currentRider->id,
+                    'rider_id' => $lockedNextRider->id,
+                    'status' => $lockedOrder->status,
+                    'note' => $validated['note'] ?? null,
+                ],
+            ]);
+
+            $this->notifyRider(
+                $lockedNextRider,
+                $lockedOrder,
+                'new_assignment',
+                'Transferred delivery',
+                "{$currentRider->name} transferred {$lockedOrder->code} to you.",
+                ['previous_rider_id' => $currentRider->id]
+            );
+            $this->notifyClient(
+                $lockedOrder,
+                'rider_transferred',
+                'Delivery rider changed',
+                "{$lockedNextRider->name} is now handling {$lockedOrder->code}.",
+                ['rider_id' => $lockedNextRider->id, 'rider_name' => $lockedNextRider->name]
+            );
+            $this->notifyOffice(
+                $lockedOrder,
+                'rider_transferred',
+                'Order transferred between riders',
+                "{$currentRider->name} transferred {$lockedOrder->code} to {$lockedNextRider->name}.",
+                [
+                    'previous_rider_id' => $currentRider->id,
+                    'rider_id' => $lockedNextRider->id,
+                ]
+            );
+
+            $this->releaseRiderWhenIdle($currentRider, $lockedOrder->id);
+        });
+
+        $freshOrder = $deliveryOrder->fresh()->load([
+            'rider.latestLocation',
+            'customer',
+            'shop',
+            'clientUser',
+            'statusHistories',
+            'payments',
+            'cashCollection',
+        ]);
+        app(RealtimeSocketPublisher::class)->orderAssigned($freshOrder, $currentRider->id);
+
+        return response()->json($freshOrder);
+    }
+
     public function updateStatus(
         UpdateDeliveryOrderStatusRequest $request,
         DeliveryOrder $deliveryOrder
@@ -493,6 +676,25 @@ class DeliveryOrderController extends Controller
         }
     }
 
+    private function authorizeRiderTransfer(Request $request, DeliveryOrder $deliveryOrder): Rider
+    {
+        $rider = Rider::query()
+            ->where('user_id', $request->user()->id)
+            ->first();
+
+        if (! $rider || (int) $deliveryOrder->rider_id !== (int) $rider->id) {
+            abort(403, 'You can only transfer orders assigned to your rider account.');
+        }
+
+        if (! in_array($deliveryOrder->status, self::RIDER_TRANSFERABLE_ORDER_STATUSES, true)) {
+            throw ValidationException::withMessages([
+                'order' => 'This order can no longer be transferred from its current status.',
+            ]);
+        }
+
+        return $rider;
+    }
+
     private function authorizeClientPendingOrder(Request $request, DeliveryOrder $deliveryOrder): void
     {
         if ((int) $deliveryOrder->client_user_id !== (int) $request->user()?->id) {
@@ -521,11 +723,12 @@ class DeliveryOrderController extends Controller
             'receiver_address' => ['nullable', 'string', 'max:1000'],
             'receiver_latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'receiver_longitude' => ['nullable', 'numeric', 'between:-180,180'],
-            'product_name' => ['sometimes', 'required', 'string', 'max:255'],
+            'product_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'product_category' => ['nullable', 'string', 'max:100'],
             'quantity' => ['nullable', 'integer', 'min:1', 'max:999'],
             'product_value' => ['nullable', 'numeric', 'min:0'],
             'is_fragile' => ['nullable', 'boolean'],
+            'is_important' => ['nullable', 'boolean'],
             'special_handling_note' => ['nullable', 'string', 'max:1000'],
             'delivery_fee_payment_method' => ['sometimes', 'required', 'in:cash,mobile_banking'],
             'product_payment_method' => ['nullable', 'in:already_paid,rider_collects'],
@@ -543,9 +746,9 @@ class DeliveryOrderController extends Controller
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'shop_id' => ['nullable', 'integer', 'exists:shops,id'],
             'client_phone' => ['nullable', 'string', 'max:30'],
-            'pickup_contact_name' => ['sometimes', 'required', 'string', 'max:255'],
+            'pickup_contact_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'pickup_phone' => ['sometimes', 'required', 'string', 'max:30'],
-            'pickup_address' => ['sometimes', 'required', 'string', 'max:1000'],
+            'pickup_address' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'pickup_latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'pickup_longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'receiver_name' => ['nullable', 'string', 'max:255'],
@@ -553,11 +756,12 @@ class DeliveryOrderController extends Controller
             'receiver_address' => ['nullable', 'string', 'max:1000'],
             'receiver_latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'receiver_longitude' => ['nullable', 'numeric', 'between:-180,180'],
-            'product_name' => ['sometimes', 'required', 'string', 'max:255'],
+            'product_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'product_category' => ['nullable', 'string', 'max:100'],
             'quantity' => ['nullable', 'integer', 'min:1', 'max:999'],
             'product_value' => ['nullable', 'numeric', 'min:0'],
             'is_fragile' => ['nullable', 'boolean'],
+            'is_important' => ['nullable', 'boolean'],
             'special_handling_note' => ['nullable', 'string', 'max:1000'],
             'delivery_fee_payment_method' => ['sometimes', 'required', 'in:cash,mobile_banking'],
             'product_payment_method' => ['sometimes', 'required', 'in:already_paid,rider_collects,shop_collects_separately,mobile_banking'],
@@ -594,6 +798,39 @@ class DeliveryOrderController extends Controller
             if ($includeMissing || array_key_exists($field, $attributes)) {
                 $attributes[$field] = $attributes[$field] ?? '';
             }
+        }
+    }
+
+    private function normalizeOptionalProductName(array &$attributes, bool $includeMissing = true): void
+    {
+        if ($includeMissing || array_key_exists('product_name', $attributes)) {
+            $attributes['product_name'] = $attributes['product_name'] ?? '';
+        }
+    }
+
+    private function normalizeOptionalPickupFields(array &$attributes, bool $includeMissing = true): void
+    {
+        foreach (['pickup_contact_name', 'pickup_address'] as $field) {
+            if ($includeMissing || array_key_exists($field, $attributes)) {
+                $attributes[$field] = $attributes[$field] ?? '';
+            }
+        }
+    }
+
+    private function ensurePickupContactOrAddress(DeliveryOrder $order, array $attributes): void
+    {
+        $pickupContact = array_key_exists('pickup_contact_name', $attributes)
+            ? trim((string) ($attributes['pickup_contact_name'] ?? ''))
+            : trim((string) $order->pickup_contact_name);
+        $pickupAddress = array_key_exists('pickup_address', $attributes)
+            ? trim((string) ($attributes['pickup_address'] ?? ''))
+            : trim((string) $order->pickup_address);
+
+        if ($pickupContact === '' && $pickupAddress === '') {
+            throw ValidationException::withMessages([
+                'pickup_contact_name' => 'Enter a pickup contact or pickup address.',
+                'pickup_address' => 'Enter a pickup contact or pickup address.',
+            ]);
         }
     }
 

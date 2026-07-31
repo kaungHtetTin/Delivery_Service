@@ -10,6 +10,15 @@ import { closeRiderGpsStatusNotification, ensureGpsNotificationPermission, isIns
 
 const historyStatuses = new Set(["completed", "failed", "cancelled"]);
 const dutyActiveStatuses = new Set(["online", "available", "busy"]);
+const transferableOrderStatuses = new Set([
+  "rider_assigned",
+  "rider_accepted",
+  "going_to_pickup",
+  "arrived_at_pickup",
+  "picked_up",
+  "going_to_delivery",
+  "arrived_at_delivery",
+]);
 const gpsLinkedOrderStatuses = new Set([
   "picked_up",
   "going_to_delivery",
@@ -68,7 +77,7 @@ function shouldDropQueuedLocation(error) {
   return discardableFields.some((field) => validationErrors[field]);
 }
 
-export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disablePushAlerts, enablePushAlerts, mapTileUrl, markNotificationRead, notifications = [], onGpsEvent, onLocation, onLogout, onRefresh, onStartActive, onStopActive, onThemeChange, orders, progressOrder, pushStatus, riders, saveProfile, socketStatus = "disconnected", theme, user }) {
+export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disablePushAlerts, enablePushAlerts, mapTileUrl, markNotificationRead, notifications = [], onGpsEvent, onLocation, onLogout, onRefresh, onStartActive, onStopActive, onThemeChange, orders, progressOrder, pushStatus, riders, saveProfile, searchTransferCandidates, socketStatus = "disconnected", theme, transferOrder, user }) {
   const [page, setPage] = useStoredState("flowdrop.rider.page", "jobs");
   const [selectedId, setSelectedId] = useStoredState("flowdrop.rider.selectedOrder", null);
   const rider = riders[0];
@@ -115,7 +124,10 @@ export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disable
               setPage("history");
             }}
             onProgress={progressOrder}
+            onTransfer={transferOrder}
+            onTransferred={() => setSelectedId(null)}
             order={selectedOrder}
+            searchTransferCandidates={searchTransferCandidates}
           />
         </main>
       </div>
@@ -892,7 +904,7 @@ function RiderHistory({ onOpen, orders }) {
   );
 }
 
-function RiderJobDetail({ gpsTracking, history = false, onComplete, order, onBack, onProgress }) {
+function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, onTransferred, order, onBack, onProgress, searchTransferCandidates }) {
   const [completing, setCompleting] = useState(false);
   const [feeInput, setFeeInput] = useState("");
   const [pickupOpen, setPickupOpen] = useState(false);
@@ -908,9 +920,11 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, order, onBac
   const [actionError, setActionError] = useState("");
   const [progressing, setProgressing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const action = nextRiderActions[order.status];
   const isCompleteStep = action?.[1] === "completed";
   const canReportIssue = !history && !["delivered", "completed", "failed", "cancelled"].includes(order.status);
+  const canTransfer = !history && transferableOrderStatuses.has(order.status);
   const pickupPhoneHref = order.pickupPhone ? `tel:${order.pickupPhone.replace(/[^\d+]/g, "")}` : "";
   const receiverPhoneHref = order.receiverPhone ? `tel:${order.receiverPhone.replace(/[^\d+]/g, "")}` : "";
   const pickupMapHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.pickup)}`;
@@ -1048,6 +1062,11 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, order, onBac
           </div>
         </section>
       )}
+      {canTransfer && (
+        <button className="btn secondary full transfer-order-trigger" onClick={() => setTransferOpen(true)} type="button">
+          <Icon name="bike" size={16} /> Transfer order to another rider
+        </button>
+      )}
       {actionError && <p className="auth-error request-error">{actionError}</p>}
       {!history && (
         <div className="sticky-actions glass">
@@ -1126,6 +1145,15 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, order, onBac
           </form>
         </div>
       )}
+      {transferOpen && (
+        <RiderTransferModal
+          close={() => setTransferOpen(false)}
+          onTransfer={onTransfer}
+          onTransferred={onTransferred}
+          order={order}
+          searchCandidates={searchTransferCandidates}
+        />
+      )}
       {completing && (
         <div className="modal-backdrop">
           <form className="operation-modal glass rider-complete-modal" onSubmit={confirmComplete}>
@@ -1201,6 +1229,182 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, order, onBac
         </div>
       )}
     </section>
+  );
+}
+
+function RiderTransferModal({ close, onTransfer, onTransferred, order, searchCandidates }) {
+  const [query, setQuery] = useState("");
+  const [riders, setRiders] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [note, setNote] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const errorMessage = (transferError) =>
+    transferError?.payload?.message ||
+    Object.values(transferError?.payload?.errors || {})?.[0]?.[0] ||
+    transferError?.message ||
+    "Could not transfer this order.";
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const result = await searchCandidates(order.id, { page: 1, search: query });
+
+        if (!cancelled) {
+          setRiders(result.items);
+          setPage(result.page);
+          setTotal(result.total);
+          setHasMore(result.hasMore);
+        }
+      } catch (searchError) {
+        if (!cancelled) {
+          setRiders([]);
+          setHasMore(false);
+          setError(errorMessage(searchError));
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }, query ? 300 : 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [order.id, query, searchCandidates]);
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    setError("");
+
+    try {
+      const result = await searchCandidates(order.id, { page: page + 1, search: query });
+      setRiders((current) => [
+        ...current,
+        ...result.items.filter((rider) => !current.some((item) => item._apiId === rider._apiId)),
+      ]);
+      setPage(result.page);
+      setTotal(result.total);
+      setHasMore(result.hasMore);
+    } catch (searchError) {
+      setError(errorMessage(searchError));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const confirmTransfer = async (event) => {
+    event.preventDefault();
+
+    if (!selected) {
+      return;
+    }
+
+    setSubmitting(true);
+    setError("");
+
+    try {
+      await onTransfer(order.id, selected, note);
+      onTransferred?.();
+    } catch (transferError) {
+      setError(errorMessage(transferError));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop">
+      <form className="operation-modal glass rider-transfer-modal" onSubmit={confirmTransfer}>
+        <div className="drawer-header">
+          <div>
+            <p className="eyebrow">TRANSFER {order.id}</p>
+            <h2>Select another rider</h2>
+          </div>
+          <button className="icon-btn" disabled={submitting} onClick={close} type="button"><Icon name="close" /></button>
+        </div>
+        <p className="muted transfer-explainer">The order keeps its current status. Confirm the physical handoff with the selected rider.</p>
+        <label className="search-box rider-transfer-search">
+          <Icon name="search" size={16} />
+          <input
+            autoFocus
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSelected(null);
+            }}
+            placeholder="Search name, rider ID, phone, or area"
+            value={query}
+          />
+          {query && (
+            <button className="icon-btn small" onClick={() => setQuery("")} title="Clear search" type="button">
+              <Icon name="close" size={14} />
+            </button>
+          )}
+        </label>
+        <div className="rider-transfer-list" role="radiogroup" aria-label="Transfer rider">
+          {loading && <p className="muted rider-transfer-status">Finding riders...</p>}
+          {!loading && riders.length === 0 && !error && (
+            <div className="rider-transfer-empty">
+              <Icon name="search" size={22} />
+              <strong>No riders found</strong>
+              <small>Try a different name, rider ID, phone, or area.</small>
+            </div>
+          )}
+          {!loading && riders.map((rider) => (
+            <button
+              aria-checked={selected?._apiId === rider._apiId}
+              className={`rider-transfer-option ${selected?._apiId === rider._apiId ? "selected" : ""}`}
+              key={rider._apiId}
+              onClick={() => setSelected(rider)}
+              role="radio"
+              type="button"
+            >
+              <span className="avatar">{rider.initials}</span>
+              <span className="rider-transfer-copy">
+                <strong>{rider.name} <small>{rider.id}</small></strong>
+                <small>{rider.area} · {rider.activeOrders} active order{rider.activeOrders === 1 ? "" : "s"}</small>
+              </span>
+              <StatusBadge status={rider.status} />
+              <span className="rider-transfer-check"><Icon name="check" size={14} /></span>
+            </button>
+          ))}
+          {!loading && hasMore && (
+            <button className="btn secondary full rider-transfer-more" disabled={loadingMore} onClick={loadMore} type="button">
+              {loadingMore ? "Loading..." : `Show more riders (${riders.length} of ${total})`}
+            </button>
+          )}
+        </div>
+        <label className="form-field rider-transfer-note">
+          <span>Handoff note (optional)</span>
+          <textarea
+            maxLength={500}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="Meeting point or important handoff details"
+            rows={2}
+            value={note}
+          />
+        </label>
+        {error && <p className="auth-error rider-transfer-error">{error}</p>}
+        <div className="modal-actions">
+          <button className="btn secondary" disabled={submitting} onClick={close} type="button">Cancel</button>
+          <button className="btn primary grow" disabled={!selected || submitting} type="submit">
+            {submitting ? "Transferring..." : selected ? `Transfer to ${selected.name}` : "Select a rider"} <Icon name="arrowRight" size={16} />
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 

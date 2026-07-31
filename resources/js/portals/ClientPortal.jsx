@@ -571,6 +571,7 @@ function NewRequest({ addresses = [], initialOrder = null, mode = "create", onCa
     category: initialOrder?.category || "Package",
     quantity: initialOrder?.quantity || "1",
     fragile: Boolean(initialOrder?.fragile),
+    important: Boolean(initialOrder?.important),
     paymentMethod: initialOrder?.paymentMethod || "Cash",
     fee: initialOrder?.fee ? String(initialOrder.fee) : "",
     codEnabled: Boolean(initialOrder?.codEnabled),
@@ -606,14 +607,7 @@ function NewRequest({ addresses = [], initialOrder = null, mode = "create", onCa
 
     chooseShop(defaultShop);
   }, [defaultShop?._apiId]);
-  const canContinue =
-    step === 1
-      ? form.pickupContact && form.pickupPhone && form.pickup
-      : step === 2
-        ? true
-        : step === 3
-          ? form.product
-          : true;
+  const canContinue = step !== 1 || Boolean(form.pickupContact && form.pickupPhone && form.pickup);
   const submit = async () => {
     const id = `FD-${String(Date.now()).slice(-6)}`;
     const submittedOrder = await onSubmit({
@@ -693,11 +687,16 @@ function NewRequest({ addresses = [], initialOrder = null, mode = "create", onCa
         {step === 3 && (
           <>
             <FormIntro icon="box" title="Tell us about the package" text="This helps the rider handle your item correctly." />
-            <TextField label="Product name" onChange={(value) => update("product", value)} placeholder="e.g. Clothing package" value={form.product} />
+            <TextField label="Product name" onChange={(value) => update("product", value)} optional placeholder="e.g. Clothing package" value={form.product} />
             <div className="input-grid">
               <TextField label="Category" onChange={(value) => update("category", value)} value={form.category} />
               <TextField inputMode="numeric" label="Quantity" onChange={(value) => update("quantity", value)} value={form.quantity} />
             </div>
+            <label className="switch-row glass">
+              <span><strong>Important order</strong><small>Flag this delivery for extra attention</small></span>
+              <input checked={form.important} onChange={(event) => update("important", event.target.checked)} type="checkbox" />
+              <i />
+            </label>
             <label className="switch-row glass">
               <span><strong>Fragile item</strong><small>Rider will see a handling warning</small></span>
               <input checked={form.fragile} onChange={(event) => update("fragile", event.target.checked)} type="checkbox" />
@@ -734,7 +733,7 @@ function NewRequest({ addresses = [], initialOrder = null, mode = "create", onCa
             <FormIntro icon="check" title="Review your delivery request" text="Confirm these details before submitting." />
             <ReviewSection label="Pickup" title={form.pickupContact} lines={[form.pickupPhone, form.pickup]} />
             <ReviewSection label="Delivery" title={form.receiver} lines={[form.receiverPhone, form.destination]} />
-            <ReviewSection label="Product" title={form.product} lines={[`${form.quantity} item(s) - ${form.category}`, form.fragile ? "Fragile handling required" : "Standard handling"]} />
+            <ReviewSection label="Product" title={form.product || "Not specified"} lines={[`${form.quantity} item(s) - ${form.category}`, form.fragile ? "Fragile handling required" : "Standard handling", form.important ? "Important order" : "Normal priority"]} />
             <ReviewSection label="Payment" title={form.paymentMethod} lines={["Final fee set by rider after delivery", `Product COD: ${form.codEnabled ? "On" : "Off"}`]} />
           </>
         )}
@@ -763,10 +762,10 @@ function NewRequest({ addresses = [], initialOrder = null, mode = "create", onCa
   );
 }
 
-function TextField({ label, value, onChange, placeholder, inputMode }) {
+function TextField({ label, value, onChange, optional = false, placeholder, inputMode }) {
   return (
     <label className="form-field">
-      <span>{label}</span>
+      <span className="form-field-label">{label}{optional && <small>Optional</small>}</span>
       <input inputMode={inputMode} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} value={value} />
     </label>
   );
