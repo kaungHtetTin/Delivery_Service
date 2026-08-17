@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { statusLabels } from "../data";
+import { LocaleSwitcher, useI18n } from "../i18n";
 
 const defaultInfinitePageSize = 10;
 
@@ -31,6 +32,7 @@ export function useInfiniteList(items = [], { pageSize = defaultInfinitePageSize
 }
 
 export function InfiniteListFooter({ hasMore, label = "Load more", onLoadMore, showing = 0, total = 0 }) {
+  const { t } = useI18n();
   const markerRef = useRef(null);
 
   useEffect(() => {
@@ -61,12 +63,13 @@ export function InfiniteListFooter({ hasMore, label = "Load more", onLoadMore, s
       <button className="btn secondary full" onClick={onLoadMore} type="button">
         {label}
       </button>
-      <small>{showing} of {total}</small>
+      <small>{t("list.showing", { showing, total })}</small>
     </div>
   );
 }
 
 export function StatusBadge({ status }) {
+  const { t } = useI18n();
   const family = ["completed", "delivered", "paid", "available"].includes(status)
     ? "success"
     : ["failed", "cancelled", "rejected"].includes(status)
@@ -76,9 +79,11 @@ export function StatusBadge({ status }) {
         : ["offline"].includes(status)
           ? "neutral"
           : "info";
-  const label =
-    statusLabels[status] ||
-    status.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const statusKey = `status.${status}`;
+  const translatedStatus = t(statusKey);
+  const label = translatedStatus !== statusKey
+    ? translatedStatus
+    : statusLabels[status] || status.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
   return (
     <span className={`status status-${family}`}>
@@ -89,16 +94,19 @@ export function StatusBadge({ status }) {
 }
 
 export function ImportantOrderBadge({ important }) {
+  const { t } = useI18n();
+
   if (!important) {
     return null;
   }
 
-  return <span aria-label="Important order" className="important-order-badge">Important</span>;
+  return <span aria-label={t("common.important")} className="important-order-badge">{t("common.important")}</span>;
 }
 
 export function SocketStatusBadge({ status = "disconnected" }) {
+  const { t } = useI18n();
   const connected = status === "connected";
-  const label = connected ? "Socket online" : "Socket offline";
+  const label = connected ? t("common.socketOnline") : t("common.socketOffline");
 
   return (
     <span
@@ -107,12 +115,14 @@ export function SocketStatusBadge({ status = "disconnected" }) {
       title={label}
     >
       <span />
-      Socket
+      {t("common.socket")}
     </span>
   );
 }
 
 export function Logo({ appIconUrl = "", appName = "FlowDrop", compact = false }) {
+  const { t } = useI18n();
+
   return (
     <div className="logo">
       <span className="logo-mark">
@@ -123,7 +133,7 @@ export function Logo({ appIconUrl = "", appName = "FlowDrop", compact = false })
       {!compact && (
         <span>
           <strong>{appName}</strong>
-          <small>DELIVERY</small>
+          <small>{t("common.delivery")}</small>
         </span>
       )}
     </div>
@@ -131,14 +141,16 @@ export function Logo({ appIconUrl = "", appName = "FlowDrop", compact = false })
 }
 
 export function DayNightToggle({ onChange, theme = "light" }) {
+  const { t } = useI18n();
   const nextTheme = theme === "dark" ? "light" : "dark";
+  const label = t("theme.switchTo", { theme: nextTheme });
 
   return (
     <button
-      aria-label={`Switch to ${nextTheme} mode`}
+      aria-label={label}
       className="icon-btn"
       onClick={() => onChange?.(nextTheme)}
-      title={`Switch to ${nextTheme} mode`}
+      title={label}
       type="button"
     >
       <Icon name={theme === "dark" ? "sun" : "moon"} />
@@ -150,25 +162,33 @@ function countBadgeLabel(count) {
   return count > 99 ? "99+" : String(count);
 }
 
-export function MobileTopbar({ appIconUrl = "", appName, onNotifications, onRefresh, onThemeChange, socketStatus = "disconnected", theme = "light", title, unreadCount = 0 }) {
+export function MobileTopbar({ appIconUrl = "", appName, compactActions = false, onNotifications, onRefresh, onThemeChange, profileMenu = null, socketStatus = "disconnected", theme = "light", title, unreadCount = 0 }) {
+  const { t } = useI18n();
+
   return (
     <header className="mobile-topbar glass">
       <Logo appIconUrl={appIconUrl} appName={appName} />
       {title && <span className="topbar-title">{title}</span>}
       <div className="topbar-actions">
-        <SocketStatusBadge status={socketStatus} />
-        {onRefresh && (
-          <button aria-label="Refresh" className="icon-btn" onClick={onRefresh} title="Refresh" type="button">
-            <Icon name="refresh" />
-          </button>
+        {!compactActions && (
+          <>
+            <SocketStatusBadge status={socketStatus} />
+            <LocaleSwitcher compact />
+            {onRefresh && (
+              <button aria-label={t("action.refresh")} className="icon-btn" onClick={onRefresh} title={t("action.refresh")} type="button">
+                <Icon name="refresh" />
+              </button>
+            )}
+            <DayNightToggle onChange={onThemeChange} theme={theme} />
+          </>
         )}
-        <DayNightToggle onChange={onThemeChange} theme={theme} />
         {onNotifications && (
-          <button aria-label="Notifications" className="icon-btn notification-btn" onClick={onNotifications} type="button">
+          <button aria-label={t("common.notifications")} className="icon-btn notification-btn" onClick={onNotifications} type="button">
             <Icon name="bell" />
             {unreadCount > 0 && <span>{countBadgeLabel(unreadCount)}</span>}
           </button>
         )}
+        {profileMenu}
       </div>
     </header>
   );
@@ -196,104 +216,110 @@ export function MobileNav({ active, onNavigate, items }) {
 }
 
 export function AddressBlock({ from, to }) {
+  const { t } = useI18n();
+
   return (
     <div className="route">
       <span className="route-line" />
       <div>
         <span className="route-marker pickup" />
-        <small>Pickup</small>
+        <small>{t("route.pickup")}</small>
         <strong>{from}</strong>
       </div>
       <div>
         <span className="route-marker destination" />
-        <small>Deliver to</small>
+        <small>{t("route.deliverTo")}</small>
         <strong>{to}</strong>
       </div>
     </div>
   );
 }
 
-export function MobilePlaceholder({ icon, message = "Nothing to show here yet.", title }) {
+export function MobilePlaceholder({ icon, message, title }) {
+  const { t } = useI18n();
+
   return (
     <section className="placeholder">
       <span><Icon name={icon} size={23} /></span>
       <h2>{title}</h2>
-      <p>{message}</p>
+      <p>{message || t("common.nothingToShow")}</p>
     </section>
   );
 }
 
-function pushStatusContent(pushStatus) {
+function pushStatusContent(pushStatus, t) {
   if (!pushStatus) {
     return null;
   }
 
+  const detail = pushStatus.messageKey ? t(pushStatus.messageKey) : pushStatus.message;
   const labels = {
-    default: ["Push disabled", pushStatus.message],
-    disabled: ["Push disabled", pushStatus.message],
-    enabled: ["Push enabled", pushStatus.message || "Push alerts are enabled on this device."],
-    working: ["Push alerts", pushStatus.message],
-    unconfigured: ["Push not configured", pushStatus.message],
-    blocked: ["Push blocked", pushStatus.message || "Allow notifications from browser site settings to enable alerts."],
-    unsupported: ["Push unavailable", pushStatus.message],
-    error: ["Push unavailable", pushStatus.message],
+    default: [t("push.disabled"), detail],
+    disabled: [t("push.disabled"), detail],
+    enabled: [t("push.enabled"), detail || t("push.enabledFallback")],
+    working: [t("push.title"), detail],
+    unconfigured: [t("push.notConfigured"), detail],
+    blocked: [t("push.blocked"), detail || t("push.blockedFallback")],
+    unsupported: [t("push.unavailable"), detail],
+    error: [t("push.unavailable"), detail],
   };
 
   return labels[pushStatus.state] || null;
 }
 
-function socketHealthContent(socketStatus) {
+function socketHealthContent(socketStatus, t) {
   return socketStatus === "connected"
     ? {
-        detail: "Realtime order updates are connected.",
+        detail: t("health.realtimeConnected"),
         health: "available",
-        label: "Online",
+        label: t("common.online"),
       }
     : {
-        detail: "Realtime updates are offline. Use refresh if updates look stale.",
+        detail: t("health.realtimeOffline"),
         health: "offline",
-        label: "Offline",
+        label: t("common.offline"),
       };
 }
 
-function pushHealthContent(pushStatus) {
+function pushHealthContent(pushStatus, t) {
   const state = pushStatus?.state || "default";
   const healthy = state === "enabled";
   const warning = ["default", "disabled", "working"].includes(state);
   const label =
-    state === "enabled" ? "Enabled" :
-      state === "blocked" ? "Blocked" :
-        state === "working" ? "Checking" :
-          state === "unconfigured" ? "Config needed" :
-            state === "unsupported" ? "Unsupported" :
-              state === "error" ? "Error" :
-                "Disabled";
+    state === "enabled" ? t("health.enabled") :
+      state === "blocked" ? t("push.blocked") :
+        state === "working" ? t("health.checking") :
+          state === "unconfigured" ? t("push.configNeeded") :
+            state === "unsupported" ? t("push.unsupported") :
+              state === "error" ? t("push.error") :
+                t("push.disabled");
 
   return {
-    detail: pushStatus?.message || (healthy ? "Push alerts are enabled on this device." : "Push alerts are not enabled on this device."),
+    detail: (pushStatus?.messageKey ? t(pushStatus.messageKey) : pushStatus?.message) || (healthy ? t("push.enabledFallback") : t("health.pushDisabledDetail")),
     health: healthy ? "available" : warning ? "pending" : "failed",
     label,
   };
 }
 
 export function AccountHealthPanel({ pushStatus, socketStatus = "disconnected" }) {
-  const socket = socketHealthContent(socketStatus);
-  const push = pushHealthContent(pushStatus);
+  const { t } = useI18n();
+  const socket = socketHealthContent(socketStatus, t);
+  const push = pushHealthContent(pushStatus, t);
 
   return (
     <section className="account-health-panel glass">
       <div className="section-heading">
-        <div><span className="eyebrow">HEALTH</span><h2>Connection status</h2></div>
+        <div><span className="eyebrow">{t("health.heading")}</span><h2>{t("health.connectionStatus")}</h2></div>
       </div>
       <div className="compact-list">
         <div className="compact-row">
           <span className="row-icon"><Icon name="refresh" size={16} /></span>
-          <span className="row-content"><strong>Socket server</strong><small>{socket.detail}</small></span>
+          <span className="row-content"><strong>{t("health.socketServer")}</strong><small>{socket.detail}</small></span>
           <StatusBadge status={socket.health} />
         </div>
         <div className="compact-row">
           <span className="row-icon"><Icon name="bell" size={16} /></span>
-          <span className="row-content"><strong>Push notification</strong><small>{push.detail}</small></span>
+          <span className="row-content"><strong>{t("health.pushNotification")}</strong><small>{push.detail}</small></span>
           <StatusBadge status={push.health} />
         </div>
       </div>
@@ -302,7 +328,8 @@ export function AccountHealthPanel({ pushStatus, socketStatus = "disconnected" }
 }
 
 export function NotificationList({ notifications = [], onDisablePush, onEnablePush, onRead, pushStatus, title = "Notifications" }) {
-  const pushContent = pushStatusContent(pushStatus);
+  const { t } = useI18n();
+  const pushContent = pushStatusContent(pushStatus, t);
   const pagedNotifications = useInfiniteList(notifications, {
     pageSize: 12,
     resetKey: notifications.map((notification) => notification.id).join("|"),
@@ -318,12 +345,12 @@ export function NotificationList({ notifications = [], onDisablePush, onEnablePu
       </div>
       {canEnablePush && (
         <button className="btn secondary" onClick={onEnablePush} type="button">
-          Enable
+          {t("action.enable")}
         </button>
       )}
       {canDisablePush && (
         <button className="btn secondary" onClick={onDisablePush} type="button">
-          Disable
+          {t("action.disable")}
         </button>
       )}
     </div>
@@ -332,13 +359,13 @@ export function NotificationList({ notifications = [], onDisablePush, onEnablePu
   if (!notifications.length) {
     return (
       <section className="page-section">
-        <p className="eyebrow">ALERTS</p>
+        <p className="eyebrow">{t("common.alerts")}</p>
         <h1>{title}</h1>
         {pushPanel}
         <div className="placeholder compact-placeholder glass">
           <span><Icon name="bell" size={23} /></span>
-          <h2>No alerts yet</h2>
-          <p>Delivery updates will appear here when your order is reviewed, a rider is assigned, or the delivery status changes.</p>
+          <h2>{t("notification.noAlertsTitle")}</h2>
+          <p>{t("notification.noAlertsBody")}</p>
         </div>
       </section>
     );
@@ -346,7 +373,7 @@ export function NotificationList({ notifications = [], onDisablePush, onEnablePu
 
   return (
     <section className="page-section">
-      <p className="eyebrow">ALERTS</p>
+      <p className="eyebrow">{t("common.alerts")}</p>
       <h1>{title}</h1>
       {pushPanel}
       <div className="compact-list glass">
@@ -368,7 +395,7 @@ export function NotificationList({ notifications = [], onDisablePush, onEnablePu
       </div>
       <InfiniteListFooter
         hasMore={pagedNotifications.hasMore}
-        label="Load more alerts"
+        label={t("action.loadMoreAlerts")}
         onLoadMore={pagedNotifications.loadMore}
         showing={pagedNotifications.showing}
         total={pagedNotifications.total}
@@ -378,8 +405,9 @@ export function NotificationList({ notifications = [], onDisablePush, onEnablePu
 }
 
 export function CreatorSourceBadge({ compact = false, type = "office" }) {
+  const { t } = useI18n();
   const isClient = type === "client";
-  const label = isClient ? "Client" : "Office";
+  const label = isClient ? t("common.client") : t("common.office");
 
   return (
     <span
@@ -388,21 +416,21 @@ export function CreatorSourceBadge({ compact = false, type = "office" }) {
     >
       <Icon name={isClient ? "user" : "settings"} size={12} />
       {!compact && label}
-      {compact && <span>{isClient ? "C" : "O"}</span>}
+      {compact && <span>{isClient ? t("office.creator.clientShort") : t("office.creator.officeShort")}</span>}
     </span>
   );
 }
 
-export function formatOrderCreator(order) {
+export function formatOrderCreator(order, t = (key) => key) {
   const isClient = order.creatorType === "client";
 
   return {
     isClient,
     badge: isClient ? "client" : "office",
-    title: isClient ? order.creatorAccountName || order.client : order.client || "Office entry",
+    title: isClient ? order.creatorAccountName || order.client : order.client || t("office.common.officeEntry"),
     meta: isClient
       ? [order.creatorAccountPhone || order.clientPhone, order.creatorAccountEmail].filter(Boolean).join(" · ")
-      : "Entered manually by office staff",
+      : t("office.common.enteredByOffice"),
     accountName: order.creatorAccountName || "",
     requesterName: order.client,
     requesterPhone: order.clientPhone,

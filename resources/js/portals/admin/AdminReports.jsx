@@ -1,5 +1,6 @@
 import { activeStatuses, money } from "../../utils";
 import { StatusBadge } from "../../components/shared";
+import { useI18n } from "../../i18n";
 
 const badgeStatuses = new Set([
   "active",
@@ -36,6 +37,7 @@ function reportLocationFreshness(rider) {
 }
 
 export function AdminReports({ orders, reportData, riders }) {
+  const { t } = useI18n();
   const localSummary = buildLocalSummary(orders, riders);
   const ordersSummary = {
     total: reportData?.orders?.total ?? localSummary.orders.total,
@@ -80,81 +82,81 @@ export function AdminReports({ orders, reportData, riders }) {
   return (
     <section className="reports-layout">
       <div className="report-metrics">
-        <ReportMetric label="Total orders" value={ordersSummary.total} note="All requests" />
-        <ReportMetric label="Active orders" value={ordersSummary.active} note="Still operating" />
-        <ReportMetric label="Completed orders" value={ordersSummary.completed} note="Finished deliveries" />
-        <ReportMetric label="Paid payments" value={paymentSummary.paid} note={money(paymentSummary.approvedAmount)} />
-        <ReportMetric label="Rider-collected fees" value={money(cashSummary.riderCollected)} note={`${cashSummary.records} completed fee records`} />
-        <ReportMetric label="Rider cash held" value={money(cashSummary.cashHeld)} note="Current balance" />
-        <ReportMetric label="GPS active riders" value={gpsSummary.activeRiders} note={`${gpsSummary.freshRiders} fresh positions`} />
-        <ReportMetric label="Stale or no GPS" value={gpsSummary.staleRiders + gpsSummary.noGpsRiders} note={`${gpsSummary.poorAccuracyRiders} weak accuracy`} />
-        <ReportMetric label="GPS updates/min" value={gpsSummary.updatesLastMinute} note={gpsSummary.averageAccuracy ? `${gpsSummary.averageAccuracy}m average accuracy` : "No recent GPS accuracy"} />
+        <ReportMetric label={t("office.reports.totalOrders")} value={ordersSummary.total} note={t("office.reports.allRequests")} />
+        <ReportMetric label={t("office.field.activeOrders")} value={ordersSummary.active} note={t("office.reports.stillOperating")} />
+        <ReportMetric label={t("office.reports.completedOrders")} value={ordersSummary.completed} note={t("office.reports.finishedDeliveries")} />
+        <ReportMetric label={t("office.reports.paidPayments")} value={paymentSummary.paid} note={money(paymentSummary.approvedAmount)} />
+        <ReportMetric label={t("office.reports.riderCollectedFees")} value={money(cashSummary.riderCollected)} note={t("office.reports.completedFeeRecords", { count: cashSummary.records })} />
+        <ReportMetric label={t("office.finance.riderCashHeld")} value={money(cashSummary.cashHeld)} note={t("office.reports.currentBalance")} />
+        <ReportMetric label={t("office.reports.gpsActiveRiders")} value={gpsSummary.activeRiders} note={t("office.reports.freshPositions", { count: gpsSummary.freshRiders })} />
+        <ReportMetric label={t("office.reports.staleOrNoGps")} value={gpsSummary.staleRiders + gpsSummary.noGpsRiders} note={t("office.reports.weakAccuracyCount", { count: gpsSummary.poorAccuracyRiders })} />
+        <ReportMetric label={t("office.reports.gpsUpdatesMinute")} value={gpsSummary.updatesLastMinute} note={gpsSummary.averageAccuracy ? t("office.reports.averageAccuracy", { meters: gpsSummary.averageAccuracy }) : t("office.reports.noRecentAccuracy")} />
       </div>
 
       <div className="report-panels">
         <ReportStatusPanel
-          eyebrow="ORDER STATUS"
+          eyebrow={t("office.eyebrow.orderStatus")}
           rows={[
-            ["Active", ordersSummary.active, "active"],
-            ["Completed", ordersSummary.completed, "completed"],
-            ["Failed", ordersSummary.failed, "failed"],
-            ["Cancelled", ordersSummary.cancelled, "cancelled"],
+            [t("status.active"), ordersSummary.active, "active"],
+            [t("status.completed"), ordersSummary.completed, "completed"],
+            [t("status.failed"), ordersSummary.failed, "failed"],
+            [t("status.cancelled"), ordersSummary.cancelled, "cancelled"],
           ]}
-          title="Delivery outcome summary"
+          title={t("office.reports.deliveryOutcome")}
         />
         <ReportStatusPanel
-          eyebrow="PAYMENT STATUS"
+          eyebrow={t("office.eyebrow.paymentStatus")}
           rows={[
-            ["Unpaid", paymentSummary.unpaid, "unpaid"],
-            ["Pending approval", paymentSummary.pendingApproval, "pending_approval"],
-            ["Paid", paymentSummary.paid, "paid"],
-            ["Rejected", paymentSummary.rejected, "rejected"],
-            ["Refunded", paymentSummary.refunded, "refunded"],
+            [t("status.unpaid"), paymentSummary.unpaid, "unpaid"],
+            [t("status.pending_approval"), paymentSummary.pendingApproval, "pending_approval"],
+            [t("status.paid"), paymentSummary.paid, "paid"],
+            [t("status.rejected"), paymentSummary.rejected, "rejected"],
+            [t("status.refunded"), paymentSummary.refunded, "refunded"],
           ]}
-          title="Delivery fee payments"
+          title={t("office.reports.deliveryFeePayments")}
         />
         <ReportStatusPanel
-          eyebrow="RIDER CASH"
+          eyebrow={t("office.eyebrow.riderCash")}
           rows={[
-            ["Fee records", cashSummary.records, "delivery fees"],
-            ["Collected by riders", money(cashSummary.riderCollected), "completed orders"],
-            ["Held by riders", money(cashSummary.cashHeld), "current balance"],
+            [t("office.reports.feeRecords"), cashSummary.records, t("office.reports.deliveryFees")],
+            [t("office.reports.collectedByRiders"), money(cashSummary.riderCollected), t("office.reports.completedOrders")],
+            [t("office.reports.heldByRiders"), money(cashSummary.cashHeld), t("office.reports.currentBalance")],
           ]}
-          title="Rider-collected fees"
+          title={t("office.reports.riderCollectedFees")}
         />
         <ReportStatusPanel
-          eyebrow="GPS HEALTH"
+          eyebrow={t("office.eyebrow.gpsHealth")}
           rows={[
-            ["Fresh", gpsSummary.freshRiders, "riders"],
-            ["Warning", gpsSummary.warningRiders, "31-120s"],
-            ["Stale", gpsSummary.staleRiders, "over 2m"],
-            ["No GPS", gpsSummary.noGpsRiders, "online riders"],
-            ["Weak accuracy", gpsSummary.poorAccuracyRiders, "over 100m"],
+            [t("office.gps.freshness.fresh"), gpsSummary.freshRiders, t("office.nav.riders")],
+            [t("office.gps.freshness.warning"), gpsSummary.warningRiders, t("office.gps.warningRange")],
+            [t("office.gps.freshness.stale"), gpsSummary.staleRiders, t("office.reports.overTwoMinutes")],
+            [t("office.gps.freshness.no_gps"), gpsSummary.noGpsRiders, t("office.reports.onlineRiders")],
+            [t("office.gps.weakAccuracy"), gpsSummary.poorAccuracyRiders, t("office.reports.over100Meters")],
           ]}
-          title="Rider tracking operations"
+          title={t("office.reports.trackingOperations")}
         />
       </div>
 
       <div className="panel glass">
         <div className="panel-heading">
-          <div><p className="eyebrow">RIDER ACTIVITY</p><h2>Workload and cash held</h2></div>
+          <div><p className="eyebrow">{t("office.eyebrow.riderActivity")}</p><h2>{t("office.reports.workloadCash")}</h2></div>
         </div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Rider</th><th>Status</th><th>Area</th><th>Active</th><th>Completed</th><th>Delivery fees held</th></tr></thead>
+            <thead><tr><th>{t("common.rider")}</th><th>{t("office.field.status")}</th><th>{t("office.field.area")}</th><th>{t("status.active")}</th><th>{t("status.completed")}</th><th>{t("office.collections.feesHeld")}</th></tr></thead>
             <tbody>
               {riderRows.map((rider) => (
                 <tr key={rider.code}>
                   <td><strong>{rider.name}</strong><small>{rider.code}</small></td>
                   <td><StatusBadge status={rider.status} /></td>
-                  <td>{rider.current_area || "Area unavailable"}</td>
+                  <td>{rider.current_area || t("office.reports.areaUnavailable")}</td>
                   <td>{rider.active_orders_count || 0}</td>
                   <td>{rider.completed_orders_count || 0}</td>
                   <td><strong>{money(rider.cash_held)}</strong></td>
                 </tr>
               ))}
               {riderRows.length === 0 && (
-                <tr><td colSpan="6"><span className="muted">No rider activity available yet.</span></td></tr>
+                <tr><td colSpan="6"><span className="muted">{t("office.reports.noRiderActivity")}</span></td></tr>
               )}
             </tbody>
           </table>

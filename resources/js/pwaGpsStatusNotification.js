@@ -1,3 +1,5 @@
+import { translate } from "./i18n";
+
 const GPS_STATUS_TAG = "flowdrop-rider-gps-status";
 
 export function isInstalledPwa() {
@@ -13,14 +15,14 @@ function notificationSupported() {
     typeof Notification !== "undefined";
 }
 
-function formatTime(value) {
+function formatTime(value, locale) {
   if (!value) {
     return "";
   }
 
   const date = new Date(value);
 
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString();
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString(locale === "my" ? "my-MM" : "en-US");
 }
 
 async function postGpsNotificationMessage(message) {
@@ -67,17 +69,18 @@ export async function showRiderGpsStatusNotification({
   accuracy = null,
   appBaseUrl = "",
   lastSentAt = "",
+  locale = "en",
   queuedCount = 0,
   state = "starting",
 } = {}) {
-  const latestSent = formatTime(lastSentAt);
+  const latestSent = formatTime(lastSentAt, locale);
   const base = (appBaseUrl || window.location.origin).replace(/\/$/, "");
   const queued = Number(queuedCount || 0);
-  const accuracyLabel = accuracy ? ` • ${Math.round(accuracy)}m accuracy` : "";
-  const queueLabel = queued > 0 ? ` • ${queued} queued` : "";
+  const accuracyLabel = accuracy ? ` • ${translate(locale, "rider.gps.notificationAccuracy", { count: Math.round(accuracy) })}` : "";
+  const queueLabel = queued > 0 ? ` • ${translate(locale, "rider.gps.notificationQueue", { count: queued })}` : "";
   const body = latestSent
-    ? `Latest server save: ${latestSent}${accuracyLabel}${queueLabel}`
-    : `Waiting for first server save${queueLabel}`;
+    ? translate(locale, "rider.gps.notificationLatest", { time: latestSent, accuracy: accuracyLabel, queue: queueLabel })
+    : translate(locale, "rider.gps.notificationWaiting", { queue: queueLabel });
 
   return postGpsNotificationMessage({
     type: "FLOWDROP_RIDER_GPS_STATUS",
@@ -87,7 +90,7 @@ export async function showRiderGpsStatusNotification({
       link: `${base}/rider`,
       state,
       tag: GPS_STATUS_TAG,
-      title: state === "warning" ? "GPS tracking needs attention" : "GPS tracking ON",
+      title: translate(locale, state === "warning" ? "rider.gps.notificationNeedsAttention" : "rider.gps.notificationOn"),
     },
   });
 }

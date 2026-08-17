@@ -70,16 +70,16 @@ function baseCapabilityStatus() {
   if (!hasFirebaseConfig()) {
     return {
       state: "unconfigured",
-      message: "Firebase web push is not configured yet. Add the VITE_FIREBASE values and rebuild the app.",
+      messageKey: "push.firebaseConfigDetail",
     };
   }
 
   if (!("serviceWorker" in navigator) || typeof Notification === "undefined") {
-    return { state: "unsupported", message: "Push alerts are not available in this browser." };
+    return { state: "unsupported", messageKey: "push.unavailableBrowserDetail" };
   }
 
   if (!window.isSecureContext) {
-    return { state: "unsupported", message: "Push alerts need HTTPS, or localhost while testing." };
+    return { state: "unsupported", messageKey: "push.secureContextDetail" };
   }
 
   return null;
@@ -93,16 +93,16 @@ export function getBrowserPushPermissionStatus({ storageKey = tokenStorageKey } 
   }
 
   if (Notification.permission === "denied") {
-    return { state: "blocked", message: "Push alerts are blocked in this browser." };
+    return { state: "blocked", messageKey: "push.blockedBrowserDetail" };
   }
 
   if (Notification.permission === "granted") {
     return storedToken(storageKey)
-      ? { state: "enabled", message: "Push alerts are enabled on this device." }
-      : { state: "disabled", message: "Browser permission is allowed, but alerts are off for this account." };
+      ? { state: "enabled", messageKey: "push.enabledDeviceDetail" }
+      : { state: "disabled", messageKey: "push.permissionOnlyDetail" };
   }
 
-  return { state: "default", message: "Push alerts are off on this device." };
+  return { state: "default", messageKey: "push.offDeviceDetail" };
 }
 
 export async function syncPushNotifications({ appBaseUrl = "", onForegroundMessage, storageKey = tokenStorageKey } = {}) {
@@ -130,7 +130,7 @@ export async function enablePushNotifications({
   const firebase = await firebaseModules();
 
   if (!(await firebase.isSupported())) {
-    return { state: "unsupported", message: "Push alerts are not available in this browser." };
+    return { state: "unsupported", messageKey: "push.unavailableBrowserDetail" };
   }
 
   const permission = requestPermission ? await Notification.requestPermission() : Notification.permission;
@@ -138,7 +138,7 @@ export async function enablePushNotifications({
   if (permission !== "granted") {
     return {
       state: permission === "denied" ? "blocked" : "default",
-      message: permission === "denied" ? "Push alerts are blocked in this browser." : "Push alerts are off on this device.",
+      messageKey: permission === "denied" ? "push.blockedBrowserDetail" : "push.offDeviceDetail",
     };
   }
 
@@ -151,7 +151,7 @@ export async function enablePushNotifications({
   });
 
   if (!token) {
-    return { state: "disabled", message: "Push alerts could not be enabled yet." };
+    return { state: "disabled", messageKey: "push.enableFailedDetail" };
   }
 
   await registerPushSubscription(token);
@@ -165,7 +165,7 @@ export async function enablePushNotifications({
     onForegroundMessage?.(payload);
   });
 
-  return { state: "enabled", message: "Push alerts are enabled on this device." };
+  return { state: "enabled", messageKey: "push.enabledDeviceDetail" };
 }
 
 export async function disablePushNotifications({ storageKey = tokenStorageKey } = {}) {
@@ -177,7 +177,7 @@ export async function disablePushNotifications({ storageKey = tokenStorageKey } 
 
   const firebase = await firebaseModules();
   if (!(await firebase.isSupported())) {
-    return { state: "unsupported", message: "Push alerts are not available in this browser." };
+    return { state: "unsupported", messageKey: "push.unavailableBrowserDetail" };
   }
 
   const token = storedToken(storageKey);
@@ -200,5 +200,5 @@ export async function disablePushNotifications({ storageKey = tokenStorageKey } 
     foregroundUnsubscribe = null;
   }
 
-  return { state: "disabled", message: "Push alerts are disabled for this account." };
+  return { state: "disabled", messageKey: "push.disabledAccountDetail" };
 }

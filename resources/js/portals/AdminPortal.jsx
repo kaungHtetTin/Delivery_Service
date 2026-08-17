@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import { formatSettingValue, settingValueForInput } from "../api";
 import { activeStatuses, currentMonthDateRange, formatDeliveryFeeLabel, money, useStoredState } from "../utils";
 import { AddressBlock, CreatorSourceBadge, DayNightToggle, formatOrderCreator, Logo, NotificationList, SocketStatusBadge, StatusBadge } from "../components/shared";
+import { LocaleSwitcher, useI18n } from "../i18n";
 import { AdminReports } from "./admin/AdminReports";
 
 function todayDateInputValue() {
@@ -36,27 +37,33 @@ function locationFreshness(rider) {
   return ageSeconds <= 120 ? "warning" : "stale";
 }
 
-function locationAgeLabel(value) {
+function locationAgeLabel(value, t) {
   if (!value) {
-    return "No GPS update";
+    return t("office.gps.noUpdate");
   }
 
   const seconds = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000));
 
   if (seconds < 60) {
-    return `${seconds}s ago`;
+    return t("office.time.secondsAgo", { count: seconds });
   }
 
   const minutes = Math.round(seconds / 60);
 
   if (minutes < 60) {
-    return `${minutes}m ago`;
+    return t("office.time.minutesAgo", { count: minutes });
   }
 
-  return `${Math.round(minutes / 60)}h ago`;
+  return t("office.time.hoursAgo", { count: Math.round(minutes / 60) });
 }
 
-function buildLocalGpsAlerts(riders, orders) {
+function localizedDeliveryFeeLabel(order, t) {
+  return order.status === "completed" || Number(order.fee) > 0
+    ? formatDeliveryFeeLabel(order)
+    : t("office.order.feePending");
+}
+
+function buildLocalGpsAlerts(riders, orders, t) {
   const activeOrderCountByRider = orders.reduce((counts, order) => {
     if (order.riderApiId) {
       counts[String(order.riderApiId)] = (counts[String(order.riderApiId)] || 0) + 1;
@@ -75,26 +82,26 @@ function buildLocalGpsAlerts(riders, orders) {
       if (freshness === "no_gps") {
         alerts.push({
           severity: activeOrderCount > 0 ? "danger" : "warning",
-          title: activeOrderCount > 0 ? "Active rider has no GPS" : "Online rider has no GPS",
+          title: activeOrderCount > 0 ? t("office.gps.activeNoGps") : t("office.gps.onlineNoGps"),
           message: activeOrderCount > 0
-            ? `${rider.name} has active delivery work but no GPS point yet.`
-            : `${rider.name} is online but has not sent a GPS point.`,
+            ? t("office.gps.activeNoGpsDetail", { name: rider.name })
+            : t("office.gps.onlineNoGpsDetail", { name: rider.name }),
         });
       }
 
       if (freshness === "stale") {
         alerts.push({
           severity: activeOrderCount > 0 ? "danger" : "warning",
-          title: activeOrderCount > 0 ? "Active delivery GPS stale" : "Rider GPS stale",
-          message: `${rider.name} last updated ${locationAgeLabel(rider.currentLocation?.recordedAt)}.`,
+          title: activeOrderCount > 0 ? t("office.gps.activeStale") : t("office.gps.riderStale"),
+          message: t("office.gps.lastUpdated", { name: rider.name, age: locationAgeLabel(rider.currentLocation?.recordedAt, t) }),
         });
       }
 
       if (Number(rider.currentLocation?.accuracy || 0) > 100) {
         alerts.push({
           severity: "warning",
-          title: "GPS accuracy is weak",
-          message: `${rider.name} last reported about ${Math.round(Number(rider.currentLocation.accuracy))}m accuracy.`,
+          title: t("office.gps.weakAccuracy"),
+          message: t("office.gps.weakAccuracyDetail", { name: rider.name, meters: Math.round(Number(rider.currentLocation.accuracy)) }),
         });
       }
 
@@ -152,6 +159,7 @@ export function AdminPortal({
   user,
   users = [],
 }) {
+  const { locale, t } = useI18n();
   const today = useMemo(() => todayDateInputValue(), []);
   const [page, setPage] = useStoredState("flowdrop.admin.page", "dashboard");
   const [selectedRiderId, setSelectedRiderId] = useState(null);
@@ -238,48 +246,48 @@ export function AdminPortal({
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const gpsAlerts = reportData?.gps_alerts?.length
     ? reportData.gps_alerts
-    : buildLocalGpsAlerts(riders, currentOperationOrders);
+    : buildLocalGpsAlerts(riders, currentOperationOrders, t);
   const stats = [
-    ["New requests", orders.filter((order) => order.status === "pending").length, "box", "Waiting for review"],
-    ["Active deliveries", orders.filter((order) => activeStatuses.has(order.status)).length, "navigation", "Live operations"],
-    ["Available riders", riders.filter((rider) => rider.status === "available").length, "bike", `${riders.length} total riders`],
-    ["Cash held", money(totalCashHeld), "wallet", "Delivery fees with riders"],
+    [t("office.dashboard.newRequests"), orders.filter((order) => order.status === "pending").length, "box", t("office.dashboard.waitingReview")],
+    [t("office.dashboard.activeDeliveries"), orders.filter((order) => activeStatuses.has(order.status)).length, "navigation", t("office.dashboard.liveOperations")],
+    [t("office.dashboard.availableRiders"), riders.filter((rider) => rider.status === "available").length, "bike", t("office.dashboard.totalRiders", { count: riders.length })],
+    [t("office.dashboard.cashHeld"), money(totalCashHeld), "wallet", t("office.dashboard.feesWithRiders")],
   ];
   const navGroups = [
     {
-      label: "Operations",
+      label: t("office.nav.operations"),
       items: [
-        ["dashboard", "grid", "Dashboard"],
-        ["orders", "box", "Orders"],
-        ["notifications", "bell", "Alerts", unreadCount],
-        ["collections", "wallet", "Fee collections"],
-        ["tracking", "mapPin", "Tracking map"],
+        ["dashboard", "grid", t("office.nav.dashboard")],
+        ["orders", "box", t("office.nav.orders")],
+        ["notifications", "bell", t("office.nav.alerts"), unreadCount],
+        ["collections", "wallet", t("office.nav.collections")],
+        ["tracking", "mapPin", t("office.nav.tracking")],
       ],
     },
     {
-      label: "Master data",
+      label: t("office.nav.masterData"),
       items: [
-        ["riders", "bike", "Riders"],
-        ["users", "lock", "Users"],
+        ["riders", "bike", t("office.nav.riders")],
+        ["users", "lock", t("office.nav.users")],
       ],
     },
     {
-      label: "Insights",
+      label: t("office.nav.insights"),
       items: [
-        ["finance", "wallet", "Finance"],
-        ["reports", "chart", "Reports"],
-        ["settings", "settings", "Settings"],
+        ["finance", "wallet", t("office.nav.finance")],
+        ["reports", "chart", t("office.nav.reports")],
+        ["settings", "settings", t("office.nav.settings")],
       ],
     },
     {
-      label: "Account",
+      label: t("office.nav.account"),
       items: [
-        ["profile", "user", "Profile"],
+        ["profile", "user", t("office.nav.profile")],
       ],
     },
   ];
   const pageLabel = activePage === "rider-detail"
-    ? "Rider detail"
+    ? t("office.nav.riderDetail")
     : navGroups.flatMap((group) => group.items).find(([value]) => value === activePage)?.[2];
 
   return (
@@ -309,16 +317,17 @@ export function AdminPortal({
                 setOrderFilters((current) => ({ ...current, search: event.target.value }));
                 setPage("orders");
               }}
-              placeholder="Search order, creator, phone..."
+              placeholder={t("office.search.globalPlaceholder")}
               value={orderFilters.search}
             />
           </div>
           <div className="topbar-actions">
-            <button className="btn primary" onClick={() => setOrderEditor({})} type="button"><Icon name="plus" size={16} /> New delivery</button>
+            <button className="btn primary" onClick={() => setOrderEditor({})} type="button"><Icon name="plus" size={16} /> {t("office.action.newDelivery")}</button>
             <SocketStatusBadge status={socketStatus} />
-            <button aria-label="Refresh" className="icon-btn" onClick={onRefresh} title="Refresh" type="button"><Icon name="refresh" /></button>
+            <button aria-label={t("action.refresh")} className="icon-btn" onClick={onRefresh} title={t("action.refresh")} type="button"><Icon name="refresh" /></button>
+            <LocaleSwitcher compact />
             <DayNightToggle onChange={onThemeChange} theme={theme} />
-            <button aria-label={`${unreadCount} unread alerts`} className="icon-btn notification-btn" onClick={() => setPage("notifications")} type="button">
+            <button aria-label={t("office.alerts.unread", { count: unreadCount })} className="icon-btn notification-btn" onClick={() => setPage("notifications")} type="button">
               <Icon name="bell" />
               {unreadCount > 0 && <span>{unreadCount > 99 ? "99+" : unreadCount}</span>}
             </button>
@@ -327,7 +336,7 @@ export function AdminPortal({
         </header>
         <div className="admin-content">
           <div className="admin-page-heading">
-            <div><p className="eyebrow">TUESDAY, 02 JUNE</p><h1>{activePage === "dashboard" || activePage === "customers" ? "Operations overview" : pageLabel}</h1></div>
+            <div><p className="eyebrow">{new Intl.DateTimeFormat(locale === "my" ? "my-MM" : "en-US", { weekday: "long", day: "2-digit", month: "long" }).format(new Date()).toUpperCase()}</p><h1>{activePage === "dashboard" || activePage === "customers" ? t("office.dashboard.operationsOverview") : pageLabel}</h1></div>
           </div>
           {(activePage === "dashboard" || activePage === "customers") && (
             <>
@@ -338,27 +347,27 @@ export function AdminPortal({
               </section>
               <section className="admin-grid">
                 <div className="panel wide glass">
-                  <PanelHeading title="Current operation addresses" eyebrow="ACTIVE PICKUP & SHIPPING" />
+                  <PanelHeading title={t("office.dashboard.currentAddresses")} eyebrow={t("office.eyebrow.activePickupShipping")} />
                   <CurrentAddressBoard orders={currentOperationOrders} selectOrder={setSelectedOrderId} />
                 </div>
                 <div className="panel wide glass">
-                  <PanelHeading title="Live order queue" eyebrow="OPERATIONS" action="View all orders" onAction={() => setPage("orders")} />
+                  <PanelHeading title={t("office.dashboard.liveQueue")} eyebrow={t("office.nav.operations")} action={t("office.action.viewAllOrders")} onAction={() => setPage("orders")} />
                   <OrderTable onDelete={removeOrder} onEdit={(order) => setOrderEditor(order)} orders={currentOperationOrders} riders={riders} selectOrder={setSelectedOrderId} />
                 </div>
                 <div className="panel glass">
-                  <PanelHeading title="Rider availability" eyebrow="TEAM STATUS" action="View riders" onAction={() => setPage("riders")} />
+                  <PanelHeading title={t("office.dashboard.riderAvailability")} eyebrow={t("office.eyebrow.teamStatus")} action={t("office.action.viewRiders")} onAction={() => setPage("riders")} />
                   <RiderSummary riders={riders} />
                 </div>
                 <div className="panel map-panel glass">
-                  <PanelHeading title="Live rider map" eyebrow="LOCATION" action="Open tracking map" onAction={() => setPage("tracking")} />
+                  <PanelHeading title={t("office.dashboard.liveRiderMap")} eyebrow={t("office.eyebrow.location")} action={t("office.action.openTracking")} onAction={() => setPage("tracking")} />
                   <AdminMap mapTileUrl={mapTileUrl} onSelectOrder={setSelectedOrderId} orders={currentOperationOrders} riders={riders} />
                 </div>
                 <div className="panel glass">
-                  <PanelHeading title="Attention needed" eyebrow="ALERTS" />
+                  <PanelHeading title={t("office.dashboard.attentionNeeded")} eyebrow={t("office.nav.alerts")} />
                   <OperationalAlerts alerts={gpsAlerts} onOpenTracking={() => setPage("tracking")} />
                 </div>
                 <div className="panel glass">
-                  <PanelHeading title="Server health" eyebrow="READINESS" />
+                  <PanelHeading title={t("office.dashboard.serverHealth")} eyebrow={t("office.eyebrow.readiness")} />
                   <ServerHealthPanel health={systemHealth} liveSocketStatus={socketStatus} onRefresh={onRefresh} />
                 </div>
               </section>
@@ -367,14 +376,14 @@ export function AdminPortal({
           {activePage === "orders" && (
             <section className="reports-layout">
               <div className="panel glass">
-                <PanelHeading title="Current operation addresses" eyebrow="ACTIVE PICKUP & SHIPPING" />
+                <PanelHeading title={t("office.dashboard.currentAddresses")} eyebrow={t("office.eyebrow.activePickupShipping")} />
                 <CurrentAddressBoard orders={currentOperationOrders} selectOrder={setSelectedOrderId} />
               </div>
               <div className="panel glass">
-                <PanelHeading title="All delivery orders" eyebrow="ORDER MANAGEMENT" action="Export" onAction={() => exportOrdersCsv(filteredOrders)} />
+                <PanelHeading title={t("office.orders.allOrders")} eyebrow={t("office.eyebrow.orderManagement")} action={t("office.action.export")} onAction={() => exportOrdersCsv(filteredOrders, t)} />
                 <OrderFilters filters={orderFilters} onChange={setOrderFilters} riders={riders} today={today} />
                 <OrderTable onDelete={removeOrder} onEdit={(order) => setOrderEditor(order)} orders={ordersPagination.items} riders={riders} selectOrder={setSelectedOrderId} />
-                <TablePagination label="orders" pagination={ordersPagination} />
+                <TablePagination label={t("office.nav.orders")} pagination={ordersPagination} />
               </div>
             </section>
           )}
@@ -385,7 +394,7 @@ export function AdminPortal({
               onEnablePush={enablePushAlerts}
               onRead={markNotificationRead}
               pushStatus={pushStatus}
-              title="Alerts"
+              title={t("office.nav.alerts")}
             />
           )}
           {activePage === "riders" && <RidersAdmin filters={riderFilters} onDelete={removeRider} onEdit={(rider) => setRiderEditor(rider)} onFilterChange={setRiderFilters} onNew={() => setRiderEditor({})} onView={(rider) => { setSelectedRiderId(rider.id); setPage("rider-detail"); }} pagination={ridersPagination} riders={ridersPagination.items} />}
@@ -426,7 +435,7 @@ export function AdminPortal({
           )}
           {activePage === "users" && <UsersAdmin onDelete={removeUser} onEdit={(user) => setUserEditor(user)} onNew={() => setUserEditor({})} pagination={usersPagination} users={usersPagination.items} />}
           {activePage === "settings" && <SettingsAdmin onDelete={removeSetting} onEdit={(setting) => setSettingEditor(setting)} onNew={() => setSettingEditor({})} onSaveSetting={saveSetting} onUploadAsset={uploadSettingImage} settings={settings} />}
-          {activePage === "tracking" && <section className="panel full-map glass"><PanelHeading title="Live rider tracking" eyebrow="REAL-TIME MAP" /><AdminMap large mapTileUrl={mapTileUrl} onSelectOrder={setSelectedOrderId} orders={currentOperationOrders} riders={riders} /></section>}
+          {activePage === "tracking" && <section className="panel full-map glass"><PanelHeading title={t("office.tracking.title")} eyebrow={t("office.eyebrow.realtimeMap")} /><AdminMap large mapTileUrl={mapTileUrl} onSelectOrder={setSelectedOrderId} orders={currentOperationOrders} riders={riders} /></section>}
           {activePage === "reports" && <AdminReports orders={orders} reportData={reportData} riders={riders} />}
           {activePage === "profile" && <AdminProfilePage onSave={saveProfile} user={user} />}
           {!["dashboard", "orders", "notifications", "riders", "rider-detail", "collections", "finance", "customers", "users", "settings", "tracking", "reports", "profile"].includes(activePage) && <AdminPlaceholder page={activePage} />}
@@ -526,12 +535,14 @@ function PanelHeading({ eyebrow, title, action, onAction }) {
 }
 
 function OperationalAlerts({ alerts, onOpenTracking }) {
+  const { t } = useI18n();
+
   if (!alerts.length) {
     return (
       <div className="alert-list">
         <button className="alert-row" onClick={onOpenTracking} type="button">
           <span className="alert-icon info"><Icon name="location" size={15} /></span>
-          <p><strong>GPS operations normal</strong><small>No stale rider location alerts right now</small></p>
+          <p><strong>{t("office.gps.operationsNormal")}</strong><small>{t("office.gps.noStaleAlerts")}</small></p>
         </button>
       </div>
     );
@@ -545,7 +556,7 @@ function OperationalAlerts({ alerts, onOpenTracking }) {
         return (
           <button className="alert-row" key={`${alert.type || alert.title}-${alert.rider_id || index}`} onClick={onOpenTracking} type="button">
             <span className={`alert-icon ${severity}`}><Icon name={severity === "info" ? "bike" : "location"} size={15} /></span>
-            <p><strong>{alert.title}</strong><small>{alert.message || alert.detail || "Review rider GPS status"}</small></p>
+            <p><strong>{alert.title}</strong><small>{alert.message || alert.detail || t("office.gps.reviewStatus")}</small></p>
           </button>
         );
       })}
@@ -554,19 +565,21 @@ function OperationalAlerts({ alerts, onOpenTracking }) {
 }
 
 function ServerHealthPanel({ health, liveSocketStatus, onRefresh }) {
+  const { t } = useI18n();
+
   if (!health) {
     return (
       <div className="server-health-panel">
-        <p className="muted table-empty">Health checks will appear after the dashboard refreshes.</p>
-        <button className="btn secondary" onClick={onRefresh} type="button"><Icon name="refresh" size={16} /> Refresh</button>
+        <p className="muted table-empty">{t("office.health.refreshHelp")}</p>
+        <button className="btn secondary" onClick={onRefresh} type="button"><Icon name="refresh" size={16} /> {t("action.refresh")}</button>
       </div>
     );
   }
 
   const socket = health.socket || {};
   const firebase = health.firebase || {};
-  const socketStatus = healthStatus(socket.status);
-  const firebaseStatus = healthStatus(firebase.status);
+  const socketStatus = healthStatus(socket.status, t);
+  const firebaseStatus = healthStatus(firebase.status, t);
   const firebaseAdmin = firebase.admin?.checks || {};
   const firebaseWeb = firebase.web?.checks || {};
   const roles = firebase.subscriptions?.by_role || {};
@@ -574,19 +587,19 @@ function ServerHealthPanel({ health, liveSocketStatus, onRefresh }) {
   return (
     <div className="server-health-panel">
       <div className="health-overview">
-        <HealthSummaryCard icon="navigation" label="Socket server" note={socket.live?.message || socket.url || "No socket URL configured"} status={socketStatus} value={socket.ready ? "Ready" : socketStatus.label} />
-        <HealthSummaryCard icon="bell" label="Firebase push" note={`${firebase.subscriptions?.total || 0} saved device(s)`} status={firebaseStatus} value={firebase.ready ? "Ready" : firebaseStatus.label} />
+        <HealthSummaryCard icon="navigation" label={t("office.health.socketServer")} note={socket.live?.message || socket.url || t("office.health.noSocketUrl")} status={socketStatus} value={socket.ready ? t("office.health.ready") : socketStatus.label} />
+        <HealthSummaryCard icon="bell" label={t("office.health.firebasePush")} note={t("office.health.savedDevices", { count: firebase.subscriptions?.total || 0 })} status={firebaseStatus} value={firebase.ready ? t("office.health.ready") : firebaseStatus.label} />
       </div>
       <div className="health-detail-list">
-        <HealthCheckRow label="Live socket connection" ok={liveSocketStatus === "connected"} value={liveSocketStatus === "connected" ? "Browser connected" : "Browser disconnected"} />
-        <HealthCheckRow label="Socket /health endpoint" ok={socket.live?.ok} value={socket.live?.checked ? `${socket.live?.status || "No status"}${socket.live?.latency_ms !== null ? ` · ${socket.live.latency_ms}ms` : ""}` : "Not checked"} />
-        <HealthCheckRow label="Socket publish config" ok={socket.checks?.enabled && socket.checks?.has_url && socket.checks?.has_internal_key} value={socket.url || "Missing URL"} />
-        <HealthCheckRow label="Socket auth secret" ok={socket.checks?.has_auth_secret} value={socket.checks?.has_auth_secret ? "Configured" : "Missing"} />
-        <HealthCheckRow label="Firebase admin config" ok={firebase.admin?.ready} value={healthCheckText(firebaseAdmin, ["push_enabled", "has_project_id", "has_client_email", "has_private_key"])} />
-        <HealthCheckRow label="Firebase web config" ok={firebase.web?.ready} value={healthCheckText(firebaseWeb, ["has_api_key", "has_project_id", "has_sender_id", "has_app_id", "has_vapid_key"])} />
-        <HealthCheckRow label="Messaging service worker" ok={firebase.web?.service_worker?.has_public_config} value={firebase.web?.service_worker?.url || "/firebase-messaging-sw.js"} />
-        <HealthCheckRow label="Push devices" ok={(firebase.subscriptions?.total || 0) > 0} value={`client: ${roles.client || 0}, rider: ${roles.rider || 0}, office: ${(roles.office_admin || 0) + (roles.super_admin || 0)}`} />
-        <HealthCheckRow label="Laravel config cache" ok={!health.laravel?.config_cached} value={health.laravel?.config_cached ? "Cached" : "Not cached"} warnWhenOk={false} />
+        <HealthCheckRow label={t("office.health.liveSocket")} ok={liveSocketStatus === "connected"} value={liveSocketStatus === "connected" ? t("office.health.browserConnected") : t("office.health.browserDisconnected")} />
+        <HealthCheckRow label={t("office.health.endpoint")} ok={socket.live?.ok} value={socket.live?.checked ? `${socket.live?.status || t("office.health.noStatus")}${socket.live?.latency_ms !== null ? ` · ${socket.live.latency_ms}ms` : ""}` : t("office.health.notChecked")} />
+        <HealthCheckRow label={t("office.health.publishConfig")} ok={socket.checks?.enabled && socket.checks?.has_url && socket.checks?.has_internal_key} value={socket.url || t("office.health.missingUrl")} />
+        <HealthCheckRow label={t("office.health.authSecret")} ok={socket.checks?.has_auth_secret} value={socket.checks?.has_auth_secret ? t("office.health.configured") : t("office.health.missing")} />
+        <HealthCheckRow label={t("office.health.firebaseAdmin")} ok={firebase.admin?.ready} value={healthCheckText(firebaseAdmin, ["push_enabled", "has_project_id", "has_client_email", "has_private_key"], t)} />
+        <HealthCheckRow label={t("office.health.firebaseWeb")} ok={firebase.web?.ready} value={healthCheckText(firebaseWeb, ["has_api_key", "has_project_id", "has_sender_id", "has_app_id", "has_vapid_key"], t)} />
+        <HealthCheckRow label={t("office.health.serviceWorker")} ok={firebase.web?.service_worker?.has_public_config} value={firebase.web?.service_worker?.url || "/firebase-messaging-sw.js"} />
+        <HealthCheckRow label={t("office.health.pushDevices")} ok={(firebase.subscriptions?.total || 0) > 0} value={t("office.health.devicesByRole", { clients: roles.client || 0, riders: roles.rider || 0, office: (roles.office_admin || 0) + (roles.super_admin || 0) })} />
+        <HealthCheckRow label={t("office.health.laravelCache")} ok={!health.laravel?.config_cached} value={health.laravel?.config_cached ? t("office.health.cached") : t("office.health.notCached")} warnWhenOk={false} />
       </div>
     </div>
   );
@@ -606,6 +619,7 @@ function HealthSummaryCard({ icon, label, value, note, status }) {
 }
 
 function HealthCheckRow({ label, ok, value, warnWhenOk = true }) {
+  const { t } = useI18n();
   const good = Boolean(ok);
   const family = good ? (warnWhenOk ? "success" : "info") : "warning";
 
@@ -613,33 +627,33 @@ function HealthCheckRow({ label, ok, value, warnWhenOk = true }) {
     <div className="health-check-row">
       <div>
         <strong>{label}</strong>
-        <small>{value || "No value"}</small>
+        <small>{value || t("office.health.noValue")}</small>
       </div>
-      <span className={`status status-${family}`}><span className="status-dot" />{good ? "OK" : "Check"}</span>
+      <span className={`status status-${family}`}><span className="status-dot" />{good ? t("office.health.ok") : t("office.health.check")}</span>
     </div>
   );
 }
 
-function healthStatus(status) {
+function healthStatus(status, t) {
   if (status === "ok") {
-    return { className: "ok", label: "Ready" };
+    return { className: "ok", label: t("office.health.ready") };
   }
 
   if (status === "disabled") {
-    return { className: "disabled", label: "Disabled" };
+    return { className: "disabled", label: t("office.health.disabled") };
   }
 
-  return { className: "warning", label: "Check" };
+  return { className: "warning", label: t("office.health.check") };
 }
 
-function healthCheckText(checks, keys) {
+function healthCheckText(checks, keys, t) {
   const missing = keys.filter((key) => !checks[key]);
 
   if (!missing.length) {
-    return "All required values present";
+    return t("office.health.allValuesPresent");
   }
 
-  return `Missing ${missing.map((key) => key.replaceAll("_", " ")).join(", ")}`;
+  return t("office.health.missingValues", { values: missing.map((key) => key.replaceAll("_", " ")).join(", ") });
 }
 
 function escapeMarkerText(value) {
@@ -684,9 +698,10 @@ function ProfileAvatar({ className = "", previewUrl = "", user }) {
 }
 
 function AdminProfileMenu({ onLogout, onProfile, onSettings, onUsers, user }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const displayName = user?.name || "Office user";
-  const role = user?.role?.replaceAll("_", " ") || "office admin";
+  const displayName = user?.name || t("office.profile.officeUser");
+  const role = user?.role ? t(`role.${user.role}`) : t("role.office_admin");
 
   return (
     <div className="profile-menu">
@@ -698,35 +713,35 @@ function AdminProfileMenu({ onLogout, onProfile, onSettings, onUsers, user }) {
         <div className="profile-dropdown glass">
           <div className="profile-dropdown-head">
             <ProfileAvatar user={user} />
-            <div><strong>{displayName}</strong><small>{user?.email || "No email"}</small></div>
+            <div><strong>{displayName}</strong><small>{user?.email || t("office.profile.noEmail")}</small></div>
           </div>
-          <button onClick={() => { onProfile?.(); setOpen(false); }} type="button"><Icon name="user" size={15} /> Profile</button>
-          <button onClick={() => { onUsers?.(); setOpen(false); }} type="button"><Icon name="lock" size={15} /> User accounts</button>
-          <button onClick={() => { onSettings?.(); setOpen(false); }} type="button"><Icon name="settings" size={15} /> Settings</button>
-          <button className="danger" onClick={onLogout} type="button"><Icon name="close" size={15} /> Sign out</button>
+          <button onClick={() => { onProfile?.(); setOpen(false); }} type="button"><Icon name="user" size={15} /> {t("office.nav.profile")}</button>
+          <button onClick={() => { onUsers?.(); setOpen(false); }} type="button"><Icon name="lock" size={15} /> {t("office.profile.userAccounts")}</button>
+          <button onClick={() => { onSettings?.(); setOpen(false); }} type="button"><Icon name="settings" size={15} /> {t("office.nav.settings")}</button>
+          <button className="danger" onClick={onLogout} type="button"><Icon name="close" size={15} /> {t("action.signOut")}</button>
         </div>
       )}
     </div>
   );
 }
 
-function exportOrdersCsv(orders) {
+function exportOrdersCsv(orders, t) {
   const columns = [
-    ["Order", (order) => order.id],
-    ["Created at", (order) => order.createdAt],
-    ["Created by", (order) => formatOrderCreator(order).title],
-    ["Creator type", (order) => formatOrderCreator(order).badge],
-    ["Requester phone", (order) => order.clientPhone],
-    ["Receiver", (order) => order.receiver],
-    ["Receiver phone", (order) => order.receiverPhone],
-    ["Pickup", (order) => order.pickup],
-    ["Delivery address", (order) => order.destination],
-    ["Status", (order) => order.status],
-    ["Fee status", (order) => order.paymentStatus],
-    ["Rider", (order) => order.riderId || "Unassigned"],
-    ["Delivery fee", (order) => order.fee],
-    ["Product COD", (order) => (order.codEnabled ? "On" : "Off")],
-    ["COD amount", (order) => order.cod || 0],
+    [t("office.field.order"), (order) => order.id],
+    [t("office.field.createdAt"), (order) => order.createdAt],
+    [t("office.field.createdBy"), (order) => formatOrderCreator(order, t).title],
+    [t("office.field.creatorType"), (order) => formatOrderCreator(order, t).badge],
+    [t("office.field.requesterPhone"), (order) => order.clientPhone],
+    [t("office.field.receiver"), (order) => order.receiver],
+    [t("office.field.receiverPhone"), (order) => order.receiverPhone],
+    [t("office.field.pickup"), (order) => order.pickup],
+    [t("office.field.deliveryAddress"), (order) => order.destination],
+    [t("office.field.status"), (order) => order.status],
+    [t("office.field.feeStatus"), (order) => order.paymentStatus],
+    [t("common.rider"), (order) => order.riderId || t("office.common.unassigned")],
+    [t("office.field.deliveryFee"), (order) => order.fee],
+    [t("office.field.productCod"), (order) => (order.codEnabled ? t("common.on") : t("common.off"))],
+    [t("office.field.codAmount"), (order) => order.cod || 0],
   ];
   const escapeCell = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
   const rows = [
@@ -796,6 +811,7 @@ function usePagination(items, resetKey, initialPageSize = 10) {
 }
 
 function TablePagination({ label, pagination }) {
+  const { t } = useI18n();
   const pageNumbers = Array.from({ length: pagination.totalPages }, (_, index) => index + 1)
     .filter((page) => (
       page === 1 ||
@@ -805,10 +821,10 @@ function TablePagination({ label, pagination }) {
 
   return (
     <div className="table-pagination">
-      <span>{pagination.from}-{pagination.to} of {pagination.total} {label}</span>
+      <span>{t("office.pagination.summary", { from: pagination.from, to: pagination.to, total: pagination.total, label })}</span>
       <div>
-        <select aria-label={`Rows per page for ${label}`} onChange={(event) => pagination.setPageSize(event.target.value)} value={pagination.pageSize}>
-          {[10, 25, 50].map((size) => <option key={size} value={size}>{size} / page</option>)}
+        <select aria-label={t("office.pagination.rowsFor", { label })} onChange={(event) => pagination.setPageSize(event.target.value)} value={pagination.pageSize}>
+          {[10, 25, 50].map((size) => <option key={size} value={size}>{t("office.pagination.perPage", { count: size })}</option>)}
         </select>
         <button disabled={pagination.page <= 1} onClick={() => pagination.setPage(pagination.page - 1)} type="button"><Icon name="chevronLeft" size={15} /></button>
         {pageNumbers.map((page, index) => {
@@ -828,6 +844,7 @@ function TablePagination({ label, pagination }) {
 }
 
 function OrderFilters({ filters, onChange, riders, today }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const statuses = ["pending", "rider_assigned", "rider_accepted", "picked_up", "delivered", "completed", "failed", "cancelled"];
   const update = (key, value) => onChange({ ...filters, [key]: value });
@@ -835,24 +852,24 @@ function OrderFilters({ filters, onChange, riders, today }) {
   return (
     <div className="order-filter-box">
       <div className="order-filter-main">
-        <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => update("search", event.target.value)} onFocus={() => setExpanded(false)} placeholder="Search order, creator, phone, receiver..." value={filters.search} /></div>
+        <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => update("search", event.target.value)} onFocus={() => setExpanded(false)} placeholder={t("office.orders.searchPlaceholder")} value={filters.search} /></div>
         <button className={`btn secondary ${expanded ? "active" : ""}`} onClick={() => setExpanded((current) => !current)} type="button">
-          <Icon name="filter" size={15} /> Filters
+          <Icon name="filter" size={15} /> {t("office.action.filters")}
         </button>
       </div>
       {expanded && (
         <div className="filter-toolbar order-filters">
           <select onChange={(event) => update("status", event.target.value)} value={filters.status}>
-            <option value="all">All statuses</option>
-            {statuses.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
+            <option value="all">{t("office.filter.allStatuses")}</option>
+            {statuses.map((status) => <option key={status} value={status}>{t(`status.${status}`)}</option>)}
           </select>
           <select onChange={(event) => update("riderId", event.target.value)} value={filters.riderId}>
-            <option value="all">All riders</option>
+            <option value="all">{t("office.filter.allRiders")}</option>
             {riders.map((rider) => <option key={rider.id} value={rider.id}>{rider.name}</option>)}
           </select>
-          <input aria-label="Order date from" onChange={(event) => update("dateFrom", event.target.value)} type="date" value={filters.dateFrom} />
-          <input aria-label="Order date to" onChange={(event) => update("dateTo", event.target.value)} type="date" value={filters.dateTo} />
-          <button className="btn secondary" onClick={() => onChange({ ...filters, dateFrom: today, dateTo: today })} type="button">Today</button>
+          <input aria-label={t("office.filter.dateFrom")} onChange={(event) => update("dateFrom", event.target.value)} type="date" value={filters.dateFrom} />
+          <input aria-label={t("office.filter.dateTo")} onChange={(event) => update("dateTo", event.target.value)} type="date" value={filters.dateTo} />
+          <button className="btn secondary" onClick={() => onChange({ ...filters, dateFrom: today, dateTo: today })} type="button">{t("office.filter.today")}</button>
         </div>
       )}
     </div>
@@ -860,19 +877,21 @@ function OrderFilters({ filters, onChange, riders, today }) {
 }
 
 function OrderTable({ onDelete, onEdit, orders, riders, selectOrder }) {
+  const { t } = useI18n();
+
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th>Order</th><th>Created by</th><th>Receiver</th><th>Route</th><th>Rider</th><th>Fee status</th><th>Status</th><th>Updated</th><th /></tr></thead>
+        <thead><tr><th>{t("office.field.order")}</th><th>{t("office.field.createdBy")}</th><th>{t("office.field.receiver")}</th><th>{t("office.field.route")}</th><th>{t("common.rider")}</th><th>{t("office.field.feeStatus")}</th><th>{t("office.field.status")}</th><th>{t("office.field.updated")}</th><th /></tr></thead>
         <tbody>
           {orders.map((order) => {
             const rider = riders.find((item) => item.id === order.riderId);
-            const creator = formatOrderCreator(order);
+            const creator = formatOrderCreator(order, t);
             return (
               <tr key={order.id} onClick={() => selectOrder(order.id)}>
                 <td>
                   <strong>{order.id}</strong>
-                  {order.important && <span className="important-order-badge">Important</span>}
+                  {order.important && <span className="important-order-badge">{t("office.common.important")}</span>}
                   <small>{order.createdAt}</small>
                 </td>
                 <td>
@@ -885,8 +904,8 @@ function OrderTable({ onDelete, onEdit, orders, riders, selectOrder }) {
                   </div>
                 </td>
                 <td><strong>{order.receiver}</strong><small>{order.receiverPhone}</small></td>
-                <td><strong>{order.pickup.split(",")[0]} -&gt; {order.destination.split(",")[0]}</strong><small>{formatDeliveryFeeLabel(order)}</small></td>
-                <td>{rider ? <span className="rider-cell"><RiderAvatar rider={rider} />{rider.name}</span> : <span className="muted">Unassigned</span>}</td>
+                <td><strong>{order.pickup.split(",")[0]} -&gt; {order.destination.split(",")[0]}</strong><small>{localizedDeliveryFeeLabel(order, t)}</small></td>
+                <td>{rider ? <span className="rider-cell"><RiderAvatar rider={rider} />{rider.name}</span> : <span className="muted">{t("office.common.unassigned")}</span>}</td>
                 <td><StatusBadge status={order.paymentStatus} /></td>
                 <td><StatusBadge status={order.status} /></td>
                 <td><small>{order.updatedAt}</small></td>
@@ -898,7 +917,7 @@ function OrderTable({ onDelete, onEdit, orders, riders, selectOrder }) {
                         event.stopPropagation();
                         onEdit?.(order);
                       }}
-                      title="Edit order"
+                      title={t("office.action.editOrder")}
                       type="button"
                     >
                       <Icon name="settings" size={15} />
@@ -907,11 +926,11 @@ function OrderTable({ onDelete, onEdit, orders, riders, selectOrder }) {
                       className="icon-btn small danger"
                       onClick={(event) => {
                         event.stopPropagation();
-                        if (window.confirm(`Delete ${order.id}?`)) {
+                        if (window.confirm(t("office.confirm.deleteOrder", { id: order.id }))) {
                           onDelete?.(order.id);
                         }
                       }}
-                      title="Delete order"
+                      title={t("office.action.deleteOrder")}
                       type="button"
                     >
                       <Icon name="close" size={15} />
@@ -923,27 +942,29 @@ function OrderTable({ onDelete, onEdit, orders, riders, selectOrder }) {
           })}
         </tbody>
       </table>
-      {orders.length === 0 && <p className="muted table-empty">No delivery orders match the current filters.</p>}
+      {orders.length === 0 && <p className="muted table-empty">{t("office.orders.noMatches")}</p>}
     </div>
   );
 }
 
 function CurrentAddressBoard({ orders, selectOrder }) {
+  const { t } = useI18n();
+
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
-            <th>Order</th>
-            <th>Created by</th>
-            <th>Pickup address</th>
-            <th>Shipping address</th>
-            <th>Status</th>
+            <th>{t("office.field.order")}</th>
+            <th>{t("office.field.createdBy")}</th>
+            <th>{t("office.field.pickupAddress")}</th>
+            <th>{t("office.field.shippingAddress")}</th>
+            <th>{t("office.field.status")}</th>
           </tr>
         </thead>
         <tbody>
           {orders.map((order) => {
-            const creator = formatOrderCreator(order);
+            const creator = formatOrderCreator(order, t);
             return (
             <tr key={order.id} onClick={() => selectOrder(order.id)}>
               <td><strong>{order.id}</strong><small>{order.createdAt}</small></td>
@@ -964,7 +985,7 @@ function CurrentAddressBoard({ orders, selectOrder }) {
           })}
           {orders.length === 0 && (
             <tr>
-              <td colSpan="5"><span className="muted">No active pickup or shipping addresses. Completed, failed, and cancelled orders are hidden here.</span></td>
+              <td colSpan="5"><span className="muted">{t("office.orders.noActiveAddresses")}</span></td>
             </tr>
           )}
         </tbody>
@@ -978,22 +999,23 @@ function RiderSummary({ riders }) {
 }
 
 function RidersAdmin({ filters, onDelete, onEdit, onFilterChange, onNew, onView, pagination, riders }) {
+  const { t } = useI18n();
   const update = (key, value) => onFilterChange({ ...filters, [key]: value });
 
   return (
     <section className="panel glass">
       <div className="panel-heading">
-        <div><p className="eyebrow">TEAM MANAGEMENT</p><h2>Riders</h2></div>
-        <button className="btn primary" onClick={onNew} type="button"><Icon name="plus" size={16} /> Add rider</button>
+        <div><p className="eyebrow">{t("office.eyebrow.teamManagement")}</p><h2>{t("office.nav.riders")}</h2></div>
+        <button className="btn primary" onClick={onNew} type="button"><Icon name="plus" size={16} /> {t("office.action.addRider")}</button>
       </div>
       <div className="filter-toolbar compact">
-        <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => update("search", event.target.value)} placeholder="Search rider, phone, area..." value={filters.search} /></div>
+        <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => update("search", event.target.value)} placeholder={t("office.riders.searchPlaceholder")} value={filters.search} /></div>
         <select onChange={(event) => update("status", event.target.value)} value={filters.status}>
-          <option value="all">All availability</option>
-          {["available", "busy", "online", "offline", "on_break"].map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
+          <option value="all">{t("office.filter.allAvailability")}</option>
+          {["available", "busy", "online", "offline", "on_break"].map((status) => <option key={status} value={status}>{t(`status.${status}`)}</option>)}
         </select>
       </div>
-      <div className="table-wrap"><table><thead><tr><th>Rider</th><th>Status</th><th>Active orders</th><th>Current area</th><th>Last GPS update</th><th /></tr></thead><tbody>
+      <div className="table-wrap"><table><thead><tr><th>{t("common.rider")}</th><th>{t("office.field.status")}</th><th>{t("office.field.activeOrders")}</th><th>{t("office.field.currentArea")}</th><th>{t("office.field.lastGpsUpdate")}</th><th /></tr></thead><tbody>
         {riders.map((rider) => (
           <tr key={rider.id}>
             <td><span className="rider-cell"><RiderAvatar rider={rider} /><span><strong>{rider.name}</strong><small>{rider.phone}</small></span></span></td>
@@ -1003,12 +1025,12 @@ function RidersAdmin({ filters, onDelete, onEdit, onFilterChange, onNew, onView,
             <td>{rider.lastSeen}</td>
             <td>
               <div className="inline-actions">
-                <button className="icon-btn small" onClick={() => onView(rider)} title="View rider detail" type="button"><Icon name="mapPin" size={15} /></button>
-                <button className="icon-btn small" onClick={() => onEdit(rider)} title="Edit rider" type="button"><Icon name="settings" size={15} /></button>
+                <button className="icon-btn small" onClick={() => onView(rider)} title={t("office.action.viewRiderDetail")} type="button"><Icon name="mapPin" size={15} /></button>
+                <button className="icon-btn small" onClick={() => onEdit(rider)} title={t("office.action.editRider")} type="button"><Icon name="settings" size={15} /></button>
                 <button
                   className="icon-btn small danger"
-                  onClick={() => window.confirm(`Delete ${rider.name}?`) && onDelete(rider.id)}
-                  title="Delete rider"
+                  onClick={() => window.confirm(t("office.confirm.deleteNamed", { name: rider.name })) && onDelete(rider.id)}
+                  title={t("office.action.deleteRider")}
                   type="button"
                 >
                   <Icon name="close" size={15} />
@@ -1018,18 +1040,20 @@ function RidersAdmin({ filters, onDelete, onEdit, onFilterChange, onNew, onView,
           </tr>
         ))}
       </tbody></table></div>
-      <TablePagination label="riders" pagination={pagination} />
+      <TablePagination label={t("office.nav.riders")} pagination={pagination} />
     </section>
   );
 }
 
 function RiderDetailPage({ mapTileUrl, onBack, onCollect, onEdit, onOpenOrder, orders, rider }) {
+  const { t } = useI18n();
+
   if (!rider) {
     return (
       <section className="panel placeholder admin-placeholder glass">
         <span><Icon name="bike" size={23} /></span>
-        <h2>No rider selected</h2>
-        <button className="btn secondary" onClick={onBack} type="button">Back to riders</button>
+        <h2>{t("office.riderDetail.noSelection")}</h2>
+        <button className="btn secondary" onClick={onBack} type="button">{t("office.action.backToRiders")}</button>
       </section>
     );
   }
@@ -1045,55 +1069,55 @@ function RiderDetailPage({ mapTileUrl, onBack, onCollect, onEdit, onOpenOrder, o
       <div className="panel glass">
         <div className="panel-heading">
           <div>
-            <p className="eyebrow">RIDER DETAIL</p>
+            <p className="eyebrow">{t("office.eyebrow.riderDetail")}</p>
             <h2>{rider.name}</h2>
           </div>
           <div className="row-actions">
-            <button className="btn secondary" onClick={onBack} type="button"><Icon name="chevronLeft" size={15} /> Back</button>
-            <button className="btn secondary" onClick={() => onEdit(rider)} type="button"><Icon name="settings" size={15} /> Edit</button>
-            <button className="btn primary" disabled={Number(rider.cashHeld || 0) <= 0} onClick={() => onCollect(rider)} type="button"><Icon name="wallet" size={15} /> Collect</button>
+            <button className="btn secondary" onClick={onBack} type="button"><Icon name="chevronLeft" size={15} /> {t("action.back")}</button>
+            <button className="btn secondary" onClick={() => onEdit(rider)} type="button"><Icon name="settings" size={15} /> {t("action.edit")}</button>
+            <button className="btn primary" disabled={Number(rider.cashHeld || 0) <= 0} onClick={() => onCollect(rider)} type="button"><Icon name="wallet" size={15} /> {t("office.action.collect")}</button>
           </div>
         </div>
         <div className="rider-detail-hero">
           <RiderAvatar className="large" rider={rider} />
           <div>
             <strong>{rider.name}</strong>
-            <small>{rider.phone || "No phone"} · {rider.vehicle || "Vehicle unavailable"}</small>
+            <small>{rider.phone || t("office.common.noPhone")} · {rider.vehicle || t("office.riderDetail.vehicleUnavailable")}</small>
           </div>
           <StatusBadge status={rider.status} />
         </div>
       </div>
 
       <section className="metrics-grid">
-        <article className="metric-card glass"><span><Icon name="box" size={17} /></span><small>Active orders</small><strong>{assignedOrders.length}</strong><p>Current operation orders</p></article>
-        <article className="metric-card glass"><span><Icon name="wallet" size={17} /></span><small>Cash held</small><strong>{money(rider.cashHeld)}</strong><p>Pending office settlement</p></article>
-        <article className="metric-card glass"><span><Icon name="location" size={17} /></span><small>GPS status</small><strong>{freshness.replaceAll("_", " ")}</strong><p>{locationAgeLabel(location?.recordedAt)}</p></article>
-        <article className="metric-card glass"><span><Icon name="navigation" size={17} /></span><small>Area</small><strong>{rider.area}</strong><p>{location?.speed ? `${Math.round(location.speed)} speed` : "Latest operating area"}</p></article>
+        <article className="metric-card glass"><span><Icon name="box" size={17} /></span><small>{t("office.field.activeOrders")}</small><strong>{assignedOrders.length}</strong><p>{t("office.riderDetail.currentOrders")}</p></article>
+        <article className="metric-card glass"><span><Icon name="wallet" size={17} /></span><small>{t("office.dashboard.cashHeld")}</small><strong>{money(rider.cashHeld)}</strong><p>{t("office.riderDetail.pendingSettlement")}</p></article>
+        <article className="metric-card glass"><span><Icon name="location" size={17} /></span><small>{t("office.riderDetail.gpsStatus")}</small><strong>{t(`office.gps.freshness.${freshness}`)}</strong><p>{locationAgeLabel(location?.recordedAt, t)}</p></article>
+        <article className="metric-card glass"><span><Icon name="navigation" size={17} /></span><small>{t("office.field.area")}</small><strong>{rider.area}</strong><p>{location?.speed ? t("office.riderDetail.speed", { speed: Math.round(location.speed) }) : t("office.riderDetail.latestArea")}</p></article>
       </section>
 
       <section className="rider-detail-grid">
         <div className="panel glass rider-detail-map-panel">
-          <PanelHeading title="Current position" eyebrow="LIVE MAP" />
+          <PanelHeading title={t("office.riderDetail.currentPosition")} eyebrow={t("office.eyebrow.liveMap")} />
           <RiderDetailMap mapTileUrl={mapTileUrl} rider={rider} />
         </div>
         <div className="panel glass">
-          <PanelHeading title="Live information" eyebrow="GPS & OPERATIONS" />
+          <PanelHeading title={t("office.riderDetail.liveInformation")} eyebrow={t("office.eyebrow.gpsOperations")} />
           <div className="detail-list">
-            <div className="detail-row"><span>Last GPS update</span><strong>{locationAgeLabel(location?.recordedAt)}</strong></div>
-            <div className="detail-row"><span>Recorded at</span><strong>{location?.recordedAtLabel || "No GPS update"}</strong></div>
-            <div className="detail-row"><span>Accuracy</span><strong>{location?.accuracy ? `${Math.round(location.accuracy)}m` : "Unknown"}</strong></div>
-            <div className="detail-row"><span>Battery</span><strong>{location?.batteryPercent ?? "Unknown"}</strong></div>
-            <div className="detail-row"><span>Coordinates</span><strong>{location ? `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}` : "Unavailable"}</strong></div>
-            <div className="detail-row"><span>Email</span><strong>{rider.email || "No email"}</strong></div>
+            <div className="detail-row"><span>{t("office.field.lastGpsUpdate")}</span><strong>{locationAgeLabel(location?.recordedAt, t)}</strong></div>
+            <div className="detail-row"><span>{t("office.field.recordedAt")}</span><strong>{location?.recordedAtLabel || t("office.gps.noUpdate")}</strong></div>
+            <div className="detail-row"><span>{t("office.field.accuracy")}</span><strong>{location?.accuracy ? `${Math.round(location.accuracy)}m` : t("office.common.unknown")}</strong></div>
+            <div className="detail-row"><span>{t("office.field.battery")}</span><strong>{location?.batteryPercent ?? t("office.common.unknown")}</strong></div>
+            <div className="detail-row"><span>{t("office.field.coordinates")}</span><strong>{location ? `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}` : t("office.common.unavailable")}</strong></div>
+            <div className="detail-row"><span>{t("office.field.email")}</span><strong>{rider.email || t("office.profile.noEmail")}</strong></div>
           </div>
         </div>
       </section>
 
       <div className="panel glass">
-        <PanelHeading title="Current operation orders" eyebrow="ASSIGNED WORK" />
+        <PanelHeading title={t("office.riderDetail.currentOrders")} eyebrow={t("office.eyebrow.assignedWork")} />
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Order</th><th>Pickup</th><th>Receiver</th><th>Status</th><th>Fee</th></tr></thead>
+            <thead><tr><th>{t("office.field.order")}</th><th>{t("office.field.pickup")}</th><th>{t("office.field.receiver")}</th><th>{t("office.field.status")}</th><th>{t("office.field.fee")}</th></tr></thead>
             <tbody>
               {assignedOrders.map((order) => (
                 <tr key={order.id} onClick={() => onOpenOrder(order.id)}>
@@ -1101,11 +1125,11 @@ function RiderDetailPage({ mapTileUrl, onBack, onCollect, onEdit, onOpenOrder, o
                   <td><strong>{order.pickupContact}</strong><small>{order.pickup}</small></td>
                   <td><strong>{order.receiver}</strong><small>{order.destination}</small></td>
                   <td><StatusBadge status={order.status} /></td>
-                  <td>{formatDeliveryFeeLabel(order)}</td>
+                  <td>{localizedDeliveryFeeLabel(order, t)}</td>
                 </tr>
               ))}
               {assignedOrders.length === 0 && (
-                <tr><td colSpan="5"><span className="muted">No current operation orders assigned to this rider.</span></td></tr>
+                <tr><td colSpan="5"><span className="muted">{t("office.riderDetail.noOrders")}</span></td></tr>
               )}
             </tbody>
           </table>
@@ -1116,6 +1140,7 @@ function RiderDetailPage({ mapTileUrl, onBack, onCollect, onEdit, onOpenOrder, o
 }
 
 function RiderDetailMap({ mapTileUrl, rider }) {
+  const { t } = useI18n();
   const mapNodeRef = useRef(null);
   const mapRef = useRef(null);
   const markerLayerRef = useRef(null);
@@ -1170,7 +1195,7 @@ function RiderDetailMap({ mapTileUrl, rider }) {
         }),
       });
 
-      marker.bindTooltip(`${rider.name} - ${locationAgeLabel(location.recordedAt)}`, {
+      marker.bindTooltip(`${rider.name} - ${locationAgeLabel(location.recordedAt, t)}`, {
         direction: "top",
         offset: [0, -14],
         opacity: 0.94,
@@ -1180,38 +1205,39 @@ function RiderDetailMap({ mapTileUrl, rider }) {
     }
 
     window.setTimeout(() => map.invalidateSize(), 0);
-  }, [hasLocation, location?.latitude, location?.longitude, location?.recordedAt, rider]);
+  }, [hasLocation, location?.latitude, location?.longitude, location?.recordedAt, rider, t]);
 
   return (
     <div className="rider-detail-map">
       <div className="admin-map-canvas" ref={mapNodeRef} />
-      {!hasLocation && <p className="map-empty">No current GPS location for this rider.</p>}
+      {!hasLocation && <p className="map-empty">{t("office.gps.noCurrentLocation")}</p>}
       <div className="map-legend">
-        <span><i className="fresh" /> Fresh</span>
-        <span><i className="warning" /> 31-120s</span>
-        <span><i className="stale" /> Stale</span>
+        <span><i className="fresh" /> {t("office.gps.freshness.fresh")}</span>
+        <span><i className="warning" /> {t("office.gps.warningRange")}</span>
+        <span><i className="stale" /> {t("office.gps.freshness.stale")}</span>
       </div>
     </div>
   );
 }
 
 function RiderCollectionsAdmin({ filters, onCollect, onFilterChange, pagination, riders, totalCashHeld }) {
+  const { t } = useI18n();
   const update = (key, value) => onFilterChange({ ...filters, [key]: value });
 
   return (
     <section className="panel glass">
       <div className="panel-heading">
-        <div><p className="eyebrow">OPERATIONS PROCESS</p><h2>Rider fee collections</h2></div>
-        <strong>{money(totalCashHeld)} held</strong>
+        <div><p className="eyebrow">{t("office.eyebrow.operationsProcess")}</p><h2>{t("office.collections.title")}</h2></div>
+        <strong>{t("office.collections.heldAmount", { amount: money(totalCashHeld) })}</strong>
       </div>
       <div className="filter-toolbar compact">
-        <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => update("search", event.target.value)} placeholder="Search rider, phone, area..." value={filters.search} /></div>
+        <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => update("search", event.target.value)} placeholder={t("office.riders.searchPlaceholder")} value={filters.search} /></div>
         <select onChange={(event) => update("holding", event.target.value)} value={filters.holding}>
-          <option value="positive">Holding fees</option>
-          <option value="all">All riders</option>
+          <option value="positive">{t("office.collections.holdingFees")}</option>
+          <option value="all">{t("office.filter.allRiders")}</option>
         </select>
       </div>
-      <div className="table-wrap"><table><thead><tr><th>Rider</th><th>Status</th><th>Current area</th><th>Active orders</th><th>Delivery fees held</th><th /></tr></thead><tbody>
+      <div className="table-wrap"><table><thead><tr><th>{t("common.rider")}</th><th>{t("office.field.status")}</th><th>{t("office.field.currentArea")}</th><th>{t("office.field.activeOrders")}</th><th>{t("office.collections.feesHeld")}</th><th /></tr></thead><tbody>
         {riders.map((rider) => (
           <tr key={rider.id}>
             <td><span className="rider-cell"><RiderAvatar rider={rider} /><span><strong>{rider.name}</strong><small>{rider.phone}</small></span></span></td>
@@ -1221,23 +1247,24 @@ function RiderCollectionsAdmin({ filters, onCollect, onFilterChange, pagination,
             <td><strong>{money(rider.cashHeld)}</strong></td>
             <td>
               <button className="btn secondary" disabled={Number(rider.cashHeld || 0) <= 0} onClick={() => onCollect(rider)} type="button">
-                <Icon name="wallet" size={15} /> Collect
+                <Icon name="wallet" size={15} /> {t("office.action.collect")}
               </button>
             </td>
           </tr>
         ))}
         {riders.length === 0 && (
           <tr>
-            <td colSpan="6"><span className="muted">No rider held delivery fees match this filter.</span></td>
+            <td colSpan="6"><span className="muted">{t("office.collections.noMatches")}</span></td>
           </tr>
         )}
       </tbody></table></div>
-      <TablePagination label="riders" pagination={pagination} />
+      <TablePagination label={t("office.nav.riders")} pagination={pagination} />
     </section>
   );
 }
 
 function FinanceAdmin({ categories, commissionRules, customers, onCollect, onDeleteCategory, onDeleteCommissionRule, onDeleteTransaction, onEditCategory, onEditCommissionRule, onEditTransaction, onNewCategory, onNewCommissionRule, onNewTransaction, onRefresh, orders, riders, summary, transactions, users }) {
+  const { t } = useI18n();
   const [tab, setTab] = useState("overview");
   const [filters, setFilters] = useState(defaultFinanceFilters);
   const filteredTransactions = useMemo(
@@ -1269,45 +1296,45 @@ function FinanceAdmin({ categories, commissionRules, customers, onCollect, onDel
     <section className="reports-layout finance-page">
       <div className="finance-tabs">
         {[
-          ["overview", "Overview"],
-          ["transactions", "Transactions"],
-          ["categories", "Categories"],
-          ["commissions", "Commissions"],
+          ["overview", t("office.finance.overview")],
+          ["transactions", t("office.finance.transactions")],
+          ["categories", t("office.finance.categories")],
+          ["commissions", t("office.finance.commissions")],
         ].map(([value, label]) => (
           <button className={tab === value ? "active" : ""} key={value} onClick={() => setTab(value)} type="button">{label}</button>
         ))}
       </div>
       <div className="panel glass finance-filter-panel">
-        <PanelHeading title="Finance filters" eyebrow="REPORT FILTERS" />
+        <PanelHeading title={t("office.finance.filters")} eyebrow={t("office.eyebrow.reportFilters")} />
         <div className="filter-toolbar finance-report-filters">
           <select onChange={(event) => update("type", event.target.value)} value={filters.type}>
-            <option value="all">All types</option>
-            <option value="income">Income</option>
-            <option value="expense">Expense</option>
+            <option value="all">{t("office.filter.allTypes")}</option>
+            <option value="income">{t("status.income")}</option>
+            <option value="expense">{t("status.expense")}</option>
           </select>
           <select onChange={(event) => update("categoryId", event.target.value)} value={filters.categoryId}>
-            <option value="all">All categories</option>
+            <option value="all">{t("office.filter.allCategories")}</option>
             {categories.map((category) => <option key={category.id} value={category._apiId}>{category.name}</option>)}
           </select>
-          <input aria-label="Finance date from" onChange={(event) => update("dateFrom", event.target.value)} type="date" value={filters.dateFrom} />
-          <input aria-label="Finance date to" onChange={(event) => update("dateTo", event.target.value)} type="date" value={filters.dateTo} />
-          <button className="btn primary" onClick={refreshWithFilters} type="button"><Icon name="filter" size={15} /> Apply</button>
-          <button className="btn secondary" onClick={resetFilters} type="button">Reset</button>
+          <input aria-label={t("office.finance.dateFrom")} onChange={(event) => update("dateFrom", event.target.value)} type="date" value={filters.dateFrom} />
+          <input aria-label={t("office.finance.dateTo")} onChange={(event) => update("dateTo", event.target.value)} type="date" value={filters.dateTo} />
+          <button className="btn primary" onClick={refreshWithFilters} type="button"><Icon name="filter" size={15} /> {t("office.action.apply")}</button>
+          <button className="btn secondary" onClick={resetFilters} type="button">{t("office.action.reset")}</button>
         </div>
       </div>
 
       {tab === "overview" && (
         <>
           <section className="metrics-grid">
-            <article className="metric-card glass"><span><Icon name="wallet" size={17} /></span><small>Total income</small><strong>{money(totalIncome)}</strong><p>Recognized when rider cash is settled</p></article>
-            <article className="metric-card glass"><span><Icon name="card" size={17} /></span><small>Total expenses</small><strong>{money(totalExpense)}</strong><p>Manual office expense records</p></article>
-            <article className="metric-card glass"><span><Icon name="chart" size={17} /></span><small>Net result</small><strong>{money(totalIncome - totalExpense)}</strong><p>Income minus expenses</p></article>
-            <article className="metric-card glass"><span><Icon name="bike" size={17} /></span><small>Rider cash held</small><strong>{money(totalCashHeld)}</strong><p>Not yet company income</p></article>
+            <article className="metric-card glass"><span><Icon name="wallet" size={17} /></span><small>{t("office.finance.totalIncome")}</small><strong>{money(totalIncome)}</strong><p>{t("office.finance.incomeRecognition")}</p></article>
+            <article className="metric-card glass"><span><Icon name="card" size={17} /></span><small>{t("office.finance.totalExpenses")}</small><strong>{money(totalExpense)}</strong><p>{t("office.finance.expenseRecords")}</p></article>
+            <article className="metric-card glass"><span><Icon name="chart" size={17} /></span><small>{t("office.finance.netResult")}</small><strong>{money(totalIncome - totalExpense)}</strong><p>{t("office.finance.incomeMinusExpenses")}</p></article>
+            <article className="metric-card glass"><span><Icon name="bike" size={17} /></span><small>{t("office.finance.riderCashHeld")}</small><strong>{money(totalCashHeld)}</strong><p>{t("office.finance.notCompanyIncome")}</p></article>
           </section>
           <section className="finance-overview-grid">
             <FinanceTrendChart rows={financeTrendRows} />
             <div className="panel glass">
-              <PanelHeading title="Rider cash pending" eyebrow="SETTLEMENTS" />
+              <PanelHeading title={t("office.finance.riderCashPending")} eyebrow={t("office.eyebrow.settlements")} />
               <FinanceRiderCashList onCollect={onCollect} riders={riders} />
             </div>
           </section>
@@ -1317,26 +1344,26 @@ function FinanceAdmin({ categories, commissionRules, customers, onCollect, onDel
       {tab === "transactions" && (
         <div className="panel glass">
           <div className="panel-heading">
-            <div><p className="eyebrow">TRANSACTIONS</p><h2>Income and expenses</h2></div>
+            <div><p className="eyebrow">{t("office.finance.transactions")}</p><h2>{t("office.finance.incomeExpenses")}</h2></div>
             <div className="row-actions">
-              <button className="btn primary" onClick={onNewTransaction} type="button"><Icon name="plus" size={15} /> Add transaction</button>
+              <button className="btn primary" onClick={onNewTransaction} type="button"><Icon name="plus" size={15} /> {t("office.action.addTransaction")}</button>
             </div>
           </div>
           <FinanceTransactionTable onDelete={onDeleteTransaction} onEdit={onEditTransaction} transactions={pagination.items} />
-          <TablePagination label="transactions" pagination={pagination} />
+          <TablePagination label={t("office.finance.transactions")} pagination={pagination} />
         </div>
       )}
 
       {tab === "categories" && (
         <div className="panel glass">
-          <PanelHeading title="Finance categories" eyebrow="CATEGORY SETUP" action="Add category" onAction={onNewCategory} />
+          <PanelHeading title={t("office.finance.categories")} eyebrow={t("office.eyebrow.categorySetup")} action={t("office.action.addCategory")} onAction={onNewCategory} />
           <FinanceCategoryTable categories={categories} onDelete={onDeleteCategory} onEdit={onEditCategory} />
         </div>
       )}
 
       {tab === "commissions" && (
         <div className="panel glass">
-          <PanelHeading title="Commission rules" eyebrow="RIDER COMMISSION" action="Add rule" onAction={onNewCommissionRule} />
+          <PanelHeading title={t("office.finance.commissionRules")} eyebrow={t("office.eyebrow.riderCommission")} action={t("office.action.addRule")} onAction={onNewCommissionRule} />
           <CommissionRuleTable onDelete={onDeleteCommissionRule} onEdit={onEditCommissionRule} rules={commissionRules} />
         </div>
       )}
@@ -1373,6 +1400,7 @@ function buildFinanceTrendRows(transactions) {
 }
 
 function FinanceTrendChart({ rows }) {
+  const { locale, t } = useI18n();
   const width = 760;
   const height = 260;
   const padding = { top: 20, right: 22, bottom: 34, left: 54 };
@@ -1388,19 +1416,19 @@ function FinanceTrendChart({ rows }) {
     .map((row, index) => `${index === 0 ? "M" : "L"} ${xFor(index).toFixed(2)} ${yFor(row[key]).toFixed(2)}`)
     .join(" ");
   const zeroY = yFor(0);
-  const firstLabel = rows[0]?.date ? shortDateLabel(rows[0].date) : "";
-  const lastLabel = rows.at(-1)?.date ? shortDateLabel(rows.at(-1).date) : "";
+  const firstLabel = rows[0]?.date ? shortDateLabel(rows[0].date, locale, t) : "";
+  const lastLabel = rows.at(-1)?.date ? shortDateLabel(rows.at(-1).date, locale, t) : "";
   const series = [
-    ["income", "Income", "#087f74"],
-    ["expense", "Expense", "#c53f3f"],
-    ["net", "Net", "#2874bc"],
+    ["income", t("status.income"), "#087f74"],
+    ["expense", t("status.expense"), "#c53f3f"],
+    ["net", t("office.finance.net"), "#2874bc"],
   ];
 
   return (
     <div className="panel glass finance-chart-panel">
-      <PanelHeading title="Finance trend" eyebrow="OVERVIEW REPORT" />
+      <PanelHeading title={t("office.finance.trend")} eyebrow={t("office.eyebrow.overviewReport")} />
       {rows.length === 0 ? (
-        <p className="muted">No finance data in the selected range.</p>
+        <p className="muted">{t("office.finance.noRangeData")}</p>
       ) : (
         <>
           <div className="finance-chart-legend">
@@ -1409,7 +1437,7 @@ function FinanceTrendChart({ rows }) {
             ))}
           </div>
           <div className="finance-line-chart">
-            <svg aria-label="Finance income expense and net line chart" preserveAspectRatio="none" viewBox={`0 0 ${width} ${height}`}>
+            <svg aria-label={t("office.finance.chartLabel")} preserveAspectRatio="none" viewBox={`0 0 ${width} ${height}`}>
               <line className="chart-grid-line" x1={padding.left} x2={width - padding.right} y1={padding.top} y2={padding.top} />
               <line className="chart-grid-line" x1={padding.left} x2={width - padding.right} y1={zeroY} y2={zeroY} />
               <line className="chart-grid-line" x1={padding.left} x2={width - padding.right} y1={height - padding.bottom} y2={height - padding.bottom} />
@@ -1436,9 +1464,9 @@ function FinanceTrendChart({ rows }) {
   );
 }
 
-function shortDateLabel(value) {
+function shortDateLabel(value, locale, t) {
   if (!value || value === "No date") {
-    return value || "";
+    return value ? t("office.common.noDate") : "";
   }
 
   const date = new Date(`${value}T00:00:00`);
@@ -1447,7 +1475,7 @@ function shortDateLabel(value) {
     return value;
   }
 
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return date.toLocaleDateString(locale === "my" ? "my-MM" : "en-US", { month: "short", day: "numeric" });
 }
 
 function compactMoney(value) {
@@ -1461,24 +1489,26 @@ function compactMoney(value) {
 }
 
 function FinanceTransactionTable({ onDelete, onEdit, transactions }) {
+  const { t } = useI18n();
+
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Reference</th><th>Method</th><th>Amount</th><th /></tr></thead>
+        <thead><tr><th>{t("office.field.date")}</th><th>{t("office.field.type")}</th><th>{t("office.field.category")}</th><th>{t("office.field.reference")}</th><th>{t("office.field.method")}</th><th>{t("office.field.amount")}</th><th /></tr></thead>
         <tbody>
           {transactions.map((transaction) => (
             <tr key={transaction.id}>
-              <td><strong>{transaction.transactionDate || "No date"}</strong><small>{transaction.createdAt}</small></td>
+              <td><strong>{transaction.transactionDate || t("office.common.noDate")}</strong><small>{transaction.createdAt}</small></td>
               <td><StatusBadge status={transaction.type} /></td>
-              <td><strong>{transaction.categoryName || "Uncategorized"}</strong><small>{transaction.description || "No description"}</small></td>
-              <td><strong>{transaction.riderName || transaction.orderCode || transaction.customerName || transaction.clientName || "Manual"}</strong><small>{transaction.orderCode || transaction.referenceType || ""}</small></td>
-              <td>{transaction.paymentMethod.replaceAll("_", " ")}</td>
+              <td><strong>{transaction.categoryName || t("office.common.uncategorized")}</strong><small>{transaction.description || t("office.common.noDescription")}</small></td>
+              <td><strong>{transaction.riderName || transaction.orderCode || transaction.customerName || transaction.clientName || t("office.common.manual")}</strong><small>{transaction.orderCode || transaction.referenceType || ""}</small></td>
+              <td>{t(`office.paymentMethod.${transaction.paymentMethod}`)}</td>
               <td><strong>{money(transaction.amount)}</strong></td>
               <td><CrudActions label={transaction.id} onDelete={() => onDelete(transaction.id)} onEdit={() => onEdit(transaction)} /></td>
             </tr>
           ))}
           {transactions.length === 0 && (
-            <tr><td colSpan="7"><span className="muted">No finance transactions match this view.</span></td></tr>
+            <tr><td colSpan="7"><span className="muted">{t("office.finance.noTransactions")}</span></td></tr>
           )}
         </tbody>
       </table>
@@ -1487,22 +1517,24 @@ function FinanceTransactionTable({ onDelete, onEdit, transactions }) {
 }
 
 function FinanceCategoryTable({ categories, onDelete, onEdit }) {
+  const { t } = useI18n();
+
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th>Name</th><th>Type</th><th>Status</th><th>Description</th><th /></tr></thead>
+        <thead><tr><th>{t("office.field.name")}</th><th>{t("office.field.type")}</th><th>{t("office.field.status")}</th><th>{t("office.field.description")}</th><th /></tr></thead>
         <tbody>
           {categories.map((category) => (
             <tr key={category.id}>
               <td><strong>{category.name}</strong></td>
               <td><StatusBadge status={category.type} /></td>
               <td><StatusBadge status={category.isActive ? "active" : "inactive"} /></td>
-              <td>{category.description || <span className="muted">No description</span>}</td>
+              <td>{category.description || <span className="muted">{t("office.common.noDescription")}</span>}</td>
               <td><CrudActions label={category.name} onDelete={() => onDelete(category.id)} onEdit={() => onEdit(category)} /></td>
             </tr>
           ))}
           {categories.length === 0 && (
-            <tr><td colSpan="5"><span className="muted">No finance categories yet.</span></td></tr>
+            <tr><td colSpan="5"><span className="muted">{t("office.finance.noCategories")}</span></td></tr>
           )}
         </tbody>
       </table>
@@ -1511,15 +1543,17 @@ function FinanceCategoryTable({ categories, onDelete, onEdit }) {
 }
 
 function CommissionRuleTable({ onDelete, onEdit, rules }) {
+  const { t } = useI18n();
+
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th>Name</th><th>Scope</th><th>Type</th><th>Fixed</th><th>Percent</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>{t("office.field.name")}</th><th>{t("office.field.scope")}</th><th>{t("office.field.type")}</th><th>{t("office.field.fixed")}</th><th>{t("office.field.percent")}</th><th>{t("office.field.status")}</th><th /></tr></thead>
         <tbody>
           {rules.map((rule) => (
             <tr key={rule.id}>
               <td><strong>{rule.name}</strong></td>
-              <td>{rule.riderName || "All riders"}</td>
+              <td>{rule.riderName || t("office.filter.allRiders")}</td>
               <td><StatusBadge status={rule.type} /></td>
               <td>{money(rule.fixedAmount)}</td>
               <td>{Number(rule.percentage || 0)}%</td>
@@ -1528,7 +1562,7 @@ function CommissionRuleTable({ onDelete, onEdit, rules }) {
             </tr>
           ))}
           {rules.length === 0 && (
-            <tr><td colSpan="7"><span className="muted">No commission rules yet.</span></td></tr>
+            <tr><td colSpan="7"><span className="muted">{t("office.finance.noRules")}</span></td></tr>
           )}
         </tbody>
       </table>
@@ -1537,13 +1571,14 @@ function CommissionRuleTable({ onDelete, onEdit, rules }) {
 }
 
 function FinanceRiderCashList({ onCollect, riders }) {
+  const { t } = useI18n();
   const holdingRiders = riders
     .filter((rider) => Number(rider.cashHeld || 0) > 0)
     .sort((a, b) => Number(b.cashHeld || 0) - Number(a.cashHeld || 0))
     .slice(0, 8);
 
   if (!holdingRiders.length) {
-    return <p className="muted">No rider is holding delivery-fee cash right now.</p>;
+    return <p className="muted">{t("office.finance.noRiderCash")}</p>;
   }
 
   return (
@@ -1551,7 +1586,7 @@ function FinanceRiderCashList({ onCollect, riders }) {
       {holdingRiders.map((rider) => (
         <button className="alert-row" key={rider.id} onClick={() => onCollect(rider)} type="button">
           <span className="alert-icon info"><Icon name="wallet" size={15} /></span>
-          <p><strong>{rider.name}</strong><small>{money(rider.cashHeld)} pending settlement</small></p>
+          <p><strong>{rider.name}</strong><small>{t("office.finance.pendingSettlementAmount", { amount: money(rider.cashHeld) })}</small></p>
         </button>
       ))}
     </div>
@@ -1559,15 +1594,17 @@ function FinanceRiderCashList({ onCollect, riders }) {
 }
 
 function UsersAdmin({ onDelete, onEdit, onNew, pagination, users }) {
+  const { t } = useI18n();
+
   return (
     <section className="panel glass">
       <div className="panel-heading">
-        <div><p className="eyebrow">ACCESS CONTROL</p><h2>Users</h2></div>
-        <button className="btn primary" onClick={onNew} type="button"><Icon name="plus" size={16} /> Add user</button>
+        <div><p className="eyebrow">{t("office.eyebrow.accessControl")}</p><h2>{t("office.nav.users")}</h2></div>
+        <button className="btn primary" onClick={onNew} type="button"><Icon name="plus" size={16} /> {t("office.action.addUser")}</button>
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>User</th><th>Phone</th><th>Role</th><th>Created</th><th /></tr></thead>
+          <thead><tr><th>{t("office.field.user")}</th><th>{t("office.field.phone")}</th><th>{t("office.field.role")}</th><th>{t("office.field.created")}</th><th /></tr></thead>
           <tbody>
             {users.map((user) => (
               <tr key={user.id}>
@@ -1581,28 +1618,30 @@ function UsersAdmin({ onDelete, onEdit, onNew, pagination, users }) {
           </tbody>
         </table>
       </div>
-      <TablePagination label="users" pagination={pagination} />
+      <TablePagination label={t("office.nav.users")} pagination={pagination} />
     </section>
   );
 }
 
 function CustomersShopsAdmin({ customers, onDeleteCustomer, onDeleteShop, onEditCustomer, onEditShop, onNewCustomer, onNewShop, shops }) {
+  const { t } = useI18n();
+
   return (
     <section className="management-grid">
       <div className="panel glass">
         <div className="panel-heading">
-          <div><p className="eyebrow">CLIENT DATA</p><h2>Clients</h2></div>
-          <button className="btn primary" onClick={onNewCustomer} type="button"><Icon name="plus" size={16} /> Add client</button>
+          <div><p className="eyebrow">{t("office.eyebrow.clientData")}</p><h2>{t("office.customers.clients")}</h2></div>
+          <button className="btn primary" onClick={onNewCustomer} type="button"><Icon name="plus" size={16} /> {t("office.action.addClient")}</button>
         </div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Client</th><th>Type</th><th>Address</th><th>Orders</th><th /></tr></thead>
+            <thead><tr><th>{t("common.client")}</th><th>{t("office.field.type")}</th><th>{t("office.field.address")}</th><th>{t("office.nav.orders")}</th><th /></tr></thead>
             <tbody>
               {customers.map((customer) => (
                 <tr key={customer.id}>
                   <td><strong>{customer.name}</strong><small>{customer.phone}</small></td>
                   <td><StatusBadge status={customer.type} /></td>
-                  <td>{customer.address || <span className="muted">No saved address</span>}</td>
+                  <td>{customer.address || <span className="muted">{t("office.customers.noSavedAddress")}</span>}</td>
                   <td>{customer.ordersCount}</td>
                   <td><CrudActions label={customer.name} onDelete={() => onDeleteCustomer(customer.id)} onEdit={() => onEditCustomer(customer)} /></td>
                 </tr>
@@ -1613,17 +1652,17 @@ function CustomersShopsAdmin({ customers, onDeleteCustomer, onDeleteShop, onEdit
       </div>
       <div className="panel glass">
         <div className="panel-heading">
-          <div><p className="eyebrow">PICKUP DATA</p><h2>Pickup addresses</h2></div>
-          <button className="btn primary" onClick={onNewShop} type="button"><Icon name="plus" size={16} /> Add pickup</button>
+          <div><p className="eyebrow">{t("office.eyebrow.pickupData")}</p><h2>{t("office.customers.pickupAddresses")}</h2></div>
+          <button className="btn primary" onClick={onNewShop} type="button"><Icon name="plus" size={16} /> {t("action.addPickup")}</button>
         </div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Pickup name</th><th>Owner/client</th><th>Status</th><th>Orders</th><th /></tr></thead>
+            <thead><tr><th>{t("office.field.pickupName")}</th><th>{t("office.field.ownerClient")}</th><th>{t("office.field.status")}</th><th>{t("office.nav.orders")}</th><th /></tr></thead>
             <tbody>
               {shops.map((shop) => (
                 <tr key={shop.id}>
                   <td><strong>{shop.name}</strong><small>{shop.phone}</small></td>
-                  <td>{shop.customerName || <span className="muted">No owner</span>}</td>
+                  <td>{shop.customerName || <span className="muted">{t("office.customers.noOwner")}</span>}</td>
                   <td>{shop.isDefault ? <StatusBadge status="default" /> : <StatusBadge status={shop.status} />}</td>
                   <td>{shop.ordersCount}</td>
                   <td><CrudActions label={shop.name} onDelete={() => onDeleteShop(shop.id)} onEdit={() => onEditShop(shop)} /></td>
@@ -1638,6 +1677,7 @@ function CustomersShopsAdmin({ customers, onDeleteCustomer, onDeleteShop, onEdit
 }
 
 function SettingsAdmin({ onDelete, onEdit, onNew, onSaveSetting, onUploadAsset, settings }) {
+  const { t } = useI18n();
   const [filters, setFilters] = useState({ search: "", group: "all" });
   const groups = useMemo(
     () => [...new Set(settings.map((setting) => setting.group || "general"))].sort(),
@@ -1661,26 +1701,26 @@ function SettingsAdmin({ onDelete, onEdit, onNew, onSaveSetting, onUploadAsset, 
       <SettingBrandIdentity onSave={onSaveSetting} onUpload={onUploadAsset} settings={settings} />
       <div className="panel glass">
         <div className="panel-heading">
-          <div><p className="eyebrow">SYSTEM CONFIGURATION</p><h2>Settings</h2></div>
-          <button className="btn primary" onClick={onNew} type="button"><Icon name="plus" size={16} /> Add setting</button>
+          <div><p className="eyebrow">{t("office.eyebrow.systemConfiguration")}</p><h2>{t("office.nav.settings")}</h2></div>
+          <button className="btn primary" onClick={onNew} type="button"><Icon name="plus" size={16} /> {t("office.action.addSetting")}</button>
         </div>
         <div className="filter-toolbar compact">
-          <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => update("search", event.target.value)} placeholder="Search key, value, group..." value={filters.search} /></div>
+          <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => update("search", event.target.value)} placeholder={t("office.settings.searchPlaceholder")} value={filters.search} /></div>
           <select onChange={(event) => update("group", event.target.value)} value={filters.group}>
-            <option value="all">All groups</option>
+            <option value="all">{t("office.filter.allGroups")}</option>
             {groups.map((group) => <option key={group} value={group}>{group}</option>)}
           </select>
         </div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Key</th><th>Value</th><th>Group</th><th>Description</th><th /></tr></thead>
+            <thead><tr><th>{t("office.field.key")}</th><th>{t("office.field.value")}</th><th>{t("office.field.group")}</th><th>{t("office.field.description")}</th><th /></tr></thead>
             <tbody>
               {filteredSettings.map((setting) => (
                 <tr key={setting._apiId || setting.key}>
                   <td><strong>{setting.key}</strong></td>
                   <td>{formatSettingValue(setting.value)}</td>
                   <td>{setting.group}</td>
-                  <td>{setting.description || <span className="muted">No description</span>}</td>
+                  <td>{setting.description || <span className="muted">{t("office.common.noDescription")}</span>}</td>
                   <td><CrudActions label={setting.key} onDelete={() => onDelete(setting.id)} onEdit={() => onEdit(setting)} /></td>
                 </tr>
               ))}
@@ -1689,8 +1729,8 @@ function SettingsAdmin({ onDelete, onEdit, onNew, onSaveSetting, onUploadAsset, 
                   <td colSpan="5">
                     <span className="muted">
                       {settings.length === 0
-                        ? "No settings yet. Use Add setting to create app configuration values."
-                        : "No settings match the current search or group filter."}
+                        ? t("office.settings.noneYet")
+                        : t("office.settings.noMatches")}
                     </span>
                   </td>
                 </tr>
@@ -1704,6 +1744,7 @@ function SettingsAdmin({ onDelete, onEdit, onNew, onSaveSetting, onUploadAsset, 
 }
 
 function SettingBrandIdentity({ onSave, onUpload, settings }) {
+  const { t } = useI18n();
   const [saving, setSaving] = useState("");
   const [uploading, setUploading] = useState("");
   const [error, setError] = useState("");
@@ -1713,7 +1754,7 @@ function SettingBrandIdentity({ onSave, onUpload, settings }) {
   const saveValue = async (key, value) => {
     const existing = settingFor(key);
     const descriptions = {
-      brand_color: "Default primary UI color.",
+      brand_color: t("office.settings.defaultBrandDescription"),
     };
 
     setSaving(key);
@@ -1733,7 +1774,7 @@ function SettingBrandIdentity({ onSave, onUpload, settings }) {
         saveError?.payload?.message ||
         Object.values(saveError?.payload?.errors || {})?.[0]?.[0] ||
         saveError?.message ||
-        "Could not save branding setting.",
+        t("office.settings.saveBrandError"),
       );
     } finally {
       setSaving("");
@@ -1754,7 +1795,7 @@ function SettingBrandIdentity({ onSave, onUpload, settings }) {
         uploadError?.payload?.message ||
         Object.values(uploadError?.payload?.errors || {})?.[0]?.[0] ||
         uploadError?.message ||
-        "Could not upload image.",
+        t("office.settings.uploadImageError"),
       );
     } finally {
       setUploading("");
@@ -1763,26 +1804,26 @@ function SettingBrandIdentity({ onSave, onUpload, settings }) {
 
   return (
     <div className="panel glass setting-brand-panel">
-      <PanelHeading title="Brand identity" eyebrow="OFFICE BRANDING" />
+      <PanelHeading title={t("office.settings.brandIdentity")} eyebrow={t("office.eyebrow.officeBranding")} />
       <div className="setting-brand-grid">
         <div className="setting-brand-color glass" style={{ "--brand-preview-color": brandColor }}>
           <div className="brand-color-label">
-            <span>Theme color</span>
-            <small>Client and rider apps</small>
+            <span>{t("office.settings.themeColor")}</span>
+            <small>{t("office.settings.mobileApps")}</small>
           </div>
           <label className="brand-color-picker-shell">
-            <input aria-label="Theme color picker" disabled={saving === "brand_color"} onChange={(event) => saveValue("brand_color", event.target.value)} type="color" value={brandColor} />
+            <input aria-label={t("office.settings.themeColorPicker")} disabled={saving === "brand_color"} onChange={(event) => saveValue("brand_color", event.target.value)} type="color" value={brandColor} />
             <span className="brand-color-preview" />
             <span className="brand-color-copy">
               <strong>{brandColor}</strong>
-              <small>{saving === "brand_color" ? "Saving..." : "Click to change"}</small>
+              <small>{saving === "brand_color" ? t("common.saving") : t("office.settings.clickToChange")}</small>
             </span>
           </label>
         </div>
         <div className="setting-assets-grid">
           {[
-            ["app_icon", "Application icon", "Shown in app headers"],
-            ["favicon", "Favicon", "Shown in the browser tab"],
+            ["app_icon", t("office.settings.applicationIcon"), t("office.settings.appHeaderHelp")],
+            ["favicon", t("office.settings.favicon"), t("office.settings.browserTabHelp")],
           ].map(([key, label, note]) => {
             const value = valueFor(key);
 
@@ -1793,7 +1834,7 @@ function SettingBrandIdentity({ onSave, onUpload, settings }) {
                 </span>
                 <span>
                   <strong>{label}</strong>
-                  <small>{uploading === key ? "Uploading..." : note}</small>
+                  <small>{uploading === key ? t("office.settings.uploading") : note}</small>
                 </span>
                 <input accept=".ico,.jpg,.jpeg,.png,.svg,.webp,image/*" disabled={Boolean(uploading)} onChange={(event) => upload(key, event.target.files?.[0] || null)} type="file" />
               </label>
@@ -1801,22 +1842,25 @@ function SettingBrandIdentity({ onSave, onUpload, settings }) {
           })}
         </div>
       </div>
-      {saving && <p className="profile-success">Saving {saving.replaceAll("_", " ")}...</p>}
+      {saving && <p className="profile-success">{t("office.settings.savingNamed", { name: saving.replaceAll("_", " ") })}</p>}
       {error && <p className="auth-error">{error}</p>}
     </div>
   );
 }
 
 function CrudActions({ label, onDelete, onEdit }) {
+  const { t } = useI18n();
+
   return (
     <div className="inline-actions">
-      <button className="icon-btn small" onClick={onEdit} title="Edit" type="button"><Icon name="settings" size={15} /></button>
-      <button className="icon-btn small danger" onClick={() => window.confirm(`Delete ${label}?`) && onDelete()} title="Delete" type="button"><Icon name="close" size={15} /></button>
+      <button className="icon-btn small" onClick={onEdit} title={t("action.edit")} type="button"><Icon name="settings" size={15} /></button>
+      <button className="icon-btn small danger" onClick={() => window.confirm(t("office.confirm.deleteNamed", { name: label })) && onDelete()} title={t("action.delete")} type="button"><Icon name="close" size={15} /></button>
     </div>
   );
 }
 
 function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], riders }) {
+  const { t } = useI18n();
   const mapNodeRef = useRef(null);
   const mapRef = useRef(null);
   const markerLayerRef = useRef(null);
@@ -1906,7 +1950,7 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
         }),
       });
 
-      marker.bindTooltip(`${rider.name} - ${locationAgeLabel(rider.currentLocation.recordedAt)}`, {
+      marker.bindTooltip(`${rider.name} - ${locationAgeLabel(rider.currentLocation.recordedAt, t)}`, {
         direction: "top",
         offset: [0, -14],
         opacity: 0.94,
@@ -1924,7 +1968,7 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
     }
 
     window.setTimeout(() => map.invalidateSize(), 0);
-  }, [locatedRiders, selectedRider?.id]);
+  }, [locatedRiders, selectedRider?.id, t]);
 
   useEffect(() => {
     if (selectedRiderId && !visibleRiders.some((rider) => rider.id === selectedRiderId)) {
@@ -1938,33 +1982,33 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
     <div className={`admin-map ${large ? "large" : ""}`}>
       {large && (
         <div className="map-toolbar">
-          <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => updateFilter("search", event.target.value)} placeholder="Search rider, phone, area..." value={filters.search} /></div>
+          <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => updateFilter("search", event.target.value)} placeholder={t("office.riders.searchPlaceholder")} value={filters.search} /></div>
           <select onChange={(event) => updateFilter("status", event.target.value)} value={filters.status}>
-            <option value="working">Working riders</option>
-            <option value="all">All riders</option>
-            {["available", "online", "busy", "on_break", "offline", "suspended"].map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
+            <option value="working">{t("office.filter.workingRiders")}</option>
+            <option value="all">{t("office.filter.allRiders")}</option>
+            {["available", "online", "busy", "on_break", "offline", "suspended"].map((status) => <option key={status} value={status}>{t(`status.${status}`)}</option>)}
           </select>
           <select onChange={(event) => updateFilter("assignment", event.target.value)} value={filters.assignment}>
-            <option value="all">All assignments</option>
-            <option value="assigned">Has active assignment</option>
-            <option value="unassigned">No active assignment</option>
+            <option value="all">{t("office.filter.allAssignments")}</option>
+            <option value="assigned">{t("office.filter.hasAssignment")}</option>
+            <option value="unassigned">{t("office.filter.noAssignment")}</option>
           </select>
         </div>
       )}
       <div className="admin-map-canvas-wrap">
         <div className="admin-map-canvas" ref={mapNodeRef} />
-        {locatedRiders.length === 0 && <p className="map-empty">No rider GPS locations match this view.</p>}
+        {locatedRiders.length === 0 && <p className="map-empty">{t("office.gps.noMapMatches")}</p>}
         <div className="map-legend">
-          <span><i className="fresh" /> Fresh</span>
-          <span><i className="warning" /> 31-120s</span>
-          <span><i className="stale" /> Stale</span>
+          <span><i className="fresh" /> {t("office.gps.freshness.fresh")}</span>
+          <span><i className="warning" /> {t("office.gps.warningRange")}</span>
+          <span><i className="stale" /> {t("office.gps.freshness.stale")}</span>
         </div>
       </div>
       <aside className={`map-detail-panel ${large ? "" : "compact"}`}>
         <div className="map-stat-grid">
-          <div><small>VISIBLE</small><strong>{visibleRiders.length}</strong></div>
-          <div><small>LOCATED</small><strong>{locatedRiders.length}</strong></div>
-          <div><small>STALE</small><strong>{staleCount}</strong></div>
+          <div><small>{t("office.map.visible")}</small><strong>{visibleRiders.length}</strong></div>
+          <div><small>{t("office.map.located")}</small><strong>{locatedRiders.length}</strong></div>
+          <div><small>{t("office.map.stale")}</small><strong>{staleCount}</strong></div>
         </div>
         <div className="map-freshness-bar" aria-hidden="true">
           <span className="fresh" style={{ flexGrow: freshCount || 0.2 }} />
@@ -1975,30 +2019,30 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
           <div className="map-rider-detail">
             <div className="map-rider-profile">
               <RiderAvatar className="large" rider={selectedRider} />
-              <div><p className="eyebrow">SELECTED RIDER</p><h3>{selectedRider.name}</h3><small>{selectedRider.phone || selectedRider.id}</small></div>
+              <div><p className="eyebrow">{t("office.map.selectedRider")}</p><h3>{selectedRider.name}</h3><small>{selectedRider.phone || selectedRider.id}</small></div>
               <StatusBadge status={selectedRider.status} />
             </div>
-            <div className="detail-row"><span>Last update</span><strong>{locationAgeLabel(selectedRider.currentLocation?.recordedAt)}</strong></div>
-            <div className="detail-row"><span>Accuracy</span><strong>{selectedRider.currentLocation?.accuracy ? `${Math.round(selectedRider.currentLocation.accuracy)}m` : "Unknown"}</strong></div>
-            <div className="detail-row"><span>Active orders</span><strong>{selectedOrders.length}</strong></div>
-            <div className="detail-row"><span>Battery</span><strong>{selectedRider.currentLocation?.batteryPercent ?? "Unknown"}</strong></div>
+            <div className="detail-row"><span>{t("office.field.lastUpdate")}</span><strong>{locationAgeLabel(selectedRider.currentLocation?.recordedAt, t)}</strong></div>
+            <div className="detail-row"><span>{t("office.field.accuracy")}</span><strong>{selectedRider.currentLocation?.accuracy ? `${Math.round(selectedRider.currentLocation.accuracy)}m` : t("office.common.unknown")}</strong></div>
+            <div className="detail-row"><span>{t("office.field.activeOrders")}</span><strong>{selectedOrders.length}</strong></div>
+            <div className="detail-row"><span>{t("office.field.battery")}</span><strong>{selectedRider.currentLocation?.batteryPercent ?? t("office.common.unknown")}</strong></div>
             {selectedRider.currentLocation && (
-              <div className="detail-row"><span>Position</span><strong>{selectedRider.currentLocation.latitude.toFixed(5)}, {selectedRider.currentLocation.longitude.toFixed(5)}</strong></div>
+              <div className="detail-row"><span>{t("office.field.position")}</span><strong>{selectedRider.currentLocation.latitude.toFixed(5)}, {selectedRider.currentLocation.longitude.toFixed(5)}</strong></div>
             )}
             {large && (
               <div className="map-order-list">
                 {selectedOrders.map((order) => (
                   <button key={order.id} onClick={() => onSelectOrder?.(order.id)} type="button">
-                    <span><strong>{order.id}</strong><small>{order.pickup} to {order.destination}</small></span>
+                    <span><strong>{order.id}</strong><small>{t("office.map.route", { pickup: order.pickup, destination: order.destination })}</small></span>
                     <StatusBadge status={order.status} />
                   </button>
                 ))}
-                {selectedOrders.length === 0 && <p className="muted">No active assignment for this rider.</p>}
+                {selectedOrders.length === 0 && <p className="muted">{t("office.map.noActiveAssignment")}</p>}
               </div>
             )}
           </div>
         ) : (
-          <p className="map-empty-detail">No rider selected.</p>
+          <p className="map-empty-detail">{t("office.riderDetail.noSelection")}</p>
         )}
       </aside>
     </div>
@@ -2006,59 +2050,61 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
 }
 
 function OrderDrawer({ order, riders, close, onAssign, onDelete, onEdit }) {
+  const { t } = useI18n();
   const rider = riders.find((item) => item.id === order.riderId);
-  const creator = formatOrderCreator(order);
+  const creator = formatOrderCreator(order, t);
   return (
     <aside className="drawer glass">
-      <div className="drawer-header"><div><p className="eyebrow">ORDER DETAIL</p><h2>{order.id}</h2></div><button className="icon-btn" onClick={close} type="button"><Icon name="close" /></button></div>
+      <div className="drawer-header"><div><p className="eyebrow">{t("office.eyebrow.orderDetail")}</p><h2>{order.id}</h2></div><button aria-label={t("common.close")} className="icon-btn" onClick={close} type="button"><Icon name="close" /></button></div>
       <div className="order-detail-badges">
         <StatusBadge status={order.status} />
-        {order.important && <span className="important-order-badge">Important</span>}
+        {order.important && <span className="important-order-badge">{t("office.common.important")}</span>}
       </div>
       <AddressBlock from={order.pickup} to={order.destination} />
       <section>
-        <p className="eyebrow">ORDER CREATOR</p>
+        <p className="eyebrow">{t("office.eyebrow.orderCreator")}</p>
         <div className="detail-row">
-          <span>Source</span>
+          <span>{t("office.field.source")}</span>
           <strong><CreatorSourceBadge type={creator.badge} /></strong>
         </div>
-        <div className="detail-row"><span>Account</span><strong>{creator.isClient ? creator.accountName : "Office entry"}</strong></div>
-        <div className="detail-row"><span>Contact</span><strong>{creator.meta}</strong></div>
+        <div className="detail-row"><span>{t("office.nav.account")}</span><strong>{creator.isClient ? creator.accountName : t("office.common.officeEntry")}</strong></div>
+        <div className="detail-row"><span>{t("office.field.contact")}</span><strong>{creator.meta}</strong></div>
         {creator.isClient && creator.requesterName !== creator.accountName && (
-          <div className="detail-row"><span>Requester on form</span><strong>{creator.requesterName}</strong></div>
+          <div className="detail-row"><span>{t("office.field.requesterOnForm")}</span><strong>{creator.requesterName}</strong></div>
         )}
       </section>
       <section>
-        <p className="eyebrow">CONTACTS</p>
-        {order.client && <div className="detail-row"><span>Requester</span><strong>{order.client}</strong></div>}
-        {order.clientPhone && <div className="detail-row"><span>Requester phone</span><strong>{order.clientPhone}</strong></div>}
-        <div className="detail-row"><span>Pickup</span><strong>{order.pickupContact}</strong></div>
-        <div className="detail-row"><span>Pickup phone</span><strong>{order.pickupPhone}</strong></div>
-        <div className="detail-row"><span>Receiver</span><strong>{order.receiver}</strong></div>
-        <div className="detail-row"><span>Receiver phone</span><strong>{order.receiverPhone}</strong></div>
+        <p className="eyebrow">{t("office.eyebrow.contacts")}</p>
+        {order.client && <div className="detail-row"><span>{t("office.field.requester")}</span><strong>{order.client}</strong></div>}
+        {order.clientPhone && <div className="detail-row"><span>{t("office.field.requesterPhone")}</span><strong>{order.clientPhone}</strong></div>}
+        <div className="detail-row"><span>{t("office.field.pickup")}</span><strong>{order.pickupContact}</strong></div>
+        <div className="detail-row"><span>{t("office.field.pickupPhone")}</span><strong>{order.pickupPhone}</strong></div>
+        <div className="detail-row"><span>{t("office.field.receiver")}</span><strong>{order.receiver}</strong></div>
+        <div className="detail-row"><span>{t("office.field.receiverPhone")}</span><strong>{order.receiverPhone}</strong></div>
       </section>
       <section>
-        <p className="eyebrow">PACKAGE & PAYMENT</p>
-        <div className="detail-row"><span>Product</span><strong>{order.product}</strong></div>
-        <div className="detail-row"><span>Delivery fee</span><strong>{formatDeliveryFeeLabel(order)}</strong></div>
-        <div className="detail-row"><span>Fee payment</span><strong>{order.paymentMethod}</strong></div>
-        <div className="detail-row"><span>Fee status</span><strong><StatusBadge status={order.paymentStatus} /></strong></div>
+        <p className="eyebrow">{t("office.eyebrow.packagePayment")}</p>
+        <div className="detail-row"><span>{t("office.field.product")}</span><strong>{order.product}</strong></div>
+        <div className="detail-row"><span>{t("office.field.deliveryFee")}</span><strong>{localizedDeliveryFeeLabel(order, t)}</strong></div>
+        <div className="detail-row"><span>{t("office.field.feePayment")}</span><strong>{t(`office.paymentMethod.${String(order.paymentMethod || "cash").toLowerCase()}`)}</strong></div>
+        <div className="detail-row"><span>{t("office.field.feeStatus")}</span><strong><StatusBadge status={order.paymentStatus} /></strong></div>
         <div className="detail-row">
-          <span>Product COD</span>
-          <strong>{order.codEnabled ? (Number(order.cod) > 0 ? `On - ${money(order.cod)}` : "On") : "Off"}</strong>
+          <span>{t("office.field.productCod")}</span>
+          <strong>{order.codEnabled ? (Number(order.cod) > 0 ? t("office.order.codOnAmount", { amount: money(order.cod) }) : t("common.on")) : t("common.off")}</strong>
         </div>
       </section>
-      <section><p className="eyebrow">RIDER ASSIGNMENT</p>{rider ? <div className="assigned-rider"><span className="avatar">{rider.initials}</span><div><strong>{rider.name}</strong><small>{rider.phone} - {rider.vehicle}</small></div></div> : <p className="muted">No rider assigned yet.</p>}</section>
+      <section><p className="eyebrow">{t("office.eyebrow.riderAssignment")}</p>{rider ? <div className="assigned-rider"><span className="avatar">{rider.initials}</span><div><strong>{rider.name}</strong><small>{rider.phone} - {rider.vehicle}</small></div></div> : <p className="muted">{t("office.order.noRiderAssigned")}</p>}</section>
       <div className="drawer-actions">
-        <button className="btn secondary" onClick={onEdit} type="button">Edit</button>
-        <button className="btn danger" onClick={() => window.confirm(`Delete ${order.id}?`) && onDelete()} type="button">Delete</button>
-        <button className="btn primary grow" onClick={onAssign} type="button"><Icon name="bike" size={16} /> {rider ? "Change rider" : "Assign rider"}</button>
+        <button className="btn secondary" onClick={onEdit} type="button">{t("action.edit")}</button>
+        <button className="btn danger" onClick={() => window.confirm(t("office.confirm.deleteOrder", { id: order.id })) && onDelete()} type="button">{t("action.delete")}</button>
+        <button className="btn primary grow" onClick={onAssign} type="button"><Icon name="bike" size={16} /> {rider ? t("office.action.changeRider") : t("office.action.assignRider")}</button>
       </div>
     </aside>
   );
 }
 
 function AssignmentModal({ order, riders, close, onAssign }) {
+  const { t } = useI18n();
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState("");
   const assignableStatuses = new Set(["available", "online", "busy"]);
@@ -2076,27 +2122,28 @@ function AssignmentModal({ order, riders, close, onAssign }) {
   return (
     <div className="modal-backdrop">
       <section className="assignment-modal glass">
-        <div className="drawer-header"><div><p className="eyebrow">MANUAL ASSIGNMENT</p><h2>Assign rider</h2><small>{order.id} - Pickup from {order.pickup.split(",")[0]}</small></div><button className="icon-btn" onClick={close} type="button"><Icon name="close" /></button></div>
+        <div className="drawer-header"><div><p className="eyebrow">{t("office.eyebrow.manualAssignment")}</p><h2>{t("office.action.assignRider")}</h2><small>{t("office.assignment.pickupFrom", { id: order.id, pickup: order.pickup.split(",")[0] })}</small></div><button aria-label={t("common.close")} className="icon-btn" onClick={close} type="button"><Icon name="close" /></button></div>
         <label className="search-box assignment-search">
           <Icon name="search" size={16} />
-          <input onChange={(event) => setSearch(event.target.value)} placeholder="Search rider, phone, or area" value={search} />
+          <input onChange={(event) => setSearch(event.target.value)} placeholder={t("office.riders.searchPlaceholder")} value={search} />
         </label>
         <div className="assignment-list">
-          {filteredRiders.length === 0 && <p className="muted assignment-empty">No riders match this search.</p>}
+          {filteredRiders.length === 0 && <p className="muted assignment-empty">{t("office.assignment.noMatches")}</p>}
           {filteredRiders.map((rider) => (
             <button className={selected === rider.id ? "selected" : ""} disabled={!assignableStatuses.has(rider.status)} key={rider.id} onClick={() => setSelected(rider.id)} type="button">
-              <RiderAvatar rider={rider} /><span><strong>{rider.name}</strong><small>{rider.area} - {rider.activeOrders} processing order{rider.activeOrders === 1 ? "" : "s"} - {assignableStatuses.has(rider.status) ? rider.lastSeen : "not assignable"}</small></span><StatusBadge status={rider.status} />
+              <RiderAvatar rider={rider} /><span><strong>{rider.name}</strong><small>{t("office.assignment.riderSummary", { area: rider.area, count: rider.activeOrders, availability: assignableStatuses.has(rider.status) ? rider.lastSeen : t("office.assignment.notAssignable") })}</small></span><StatusBadge status={rider.status} />
             </button>
           ))}
         </div>
-        <div className="drawer-actions"><button className="btn secondary" onClick={close} type="button">Cancel</button><button className="btn primary grow" disabled={!selected} onClick={() => onAssign(selected)} type="button">Confirm assignment <Icon name="check" size={16} /></button></div>
+        <div className="drawer-actions"><button className="btn secondary" onClick={close} type="button">{t("action.cancel")}</button><button className="btn primary grow" disabled={!selected} onClick={() => onAssign(selected)} type="button">{t("office.assignment.confirm")} <Icon name="check" size={16} /></button></div>
       </section>
     </div>
   );
 }
 
 function OrderEditorModal({ close, onSave, order }) {
-  const creator = formatOrderCreator(order);
+  const { t } = useI18n();
+  const creator = formatOrderCreator(order, t);
   const isClientCreated = Boolean(order._apiId && creator.isClient);
   const isNewOrder = !order._apiId;
   const [form, setForm] = useState({
@@ -2143,14 +2190,14 @@ function OrderEditorModal({ close, onSave, order }) {
         }}
       >
         <div className="drawer-header">
-          <div><p className="eyebrow">{isNewOrder ? "NEW ORDER" : "EDIT ORDER"}</p><h2>{form._apiId ? form.id : "Create delivery order"}</h2></div>
-          <button className="icon-btn" onClick={close} type="button"><Icon name="close" /></button>
+          <div><p className="eyebrow">{isNewOrder ? t("office.eyebrow.newOrder") : t("office.eyebrow.editOrder")}</p><h2>{form._apiId ? form.id : t("office.order.create")}</h2></div>
+          <button aria-label={t("common.close")} className="icon-btn" onClick={close} type="button"><Icon name="close" /></button>
         </div>
         <div className="crud-grid">
           {!isClientCreated && (
             <div className="order-creator-inline span-2">
               <CreatorSourceBadge type="office" />
-              <small>{isNewOrder ? "Office entry — add delivery details later if needed." : "Entered by office staff"}</small>
+              <small>{isNewOrder ? t("office.order.newOfficeEntryHelp") : t("office.common.enteredByOffice")}</small>
             </div>
           )}
           {isClientCreated && (
@@ -2166,57 +2213,108 @@ function OrderEditorModal({ close, onSave, order }) {
           )}
           {!isNewOrder && (
             <>
-              <CrudField label="Requester name" onChange={(value) => update("client", value)} optional value={form.client} />
-              <CrudField label="Requester phone" onChange={(value) => update("clientPhone", value)} optional value={form.clientPhone} />
+              <CrudField label={t("office.field.requesterName")} onChange={(value) => update("client", value)} optional value={form.client} />
+              <CrudField label={t("office.field.requesterPhone")} onChange={(value) => update("clientPhone", value)} optional value={form.clientPhone} />
             </>
           )}
-          <p className="field-pair-hint span-2">Enter at least one: pickup contact or pickup address.</p>
-          <CrudField label="Pickup contact" onChange={(value) => update("pickupContact", value)} optional={hasPickupAddress} required={!hasPickupAddress} value={form.pickupContact} />
-          <CrudField label="Pickup phone" onChange={(value) => update("pickupPhone", value)} required value={form.pickupPhone} />
-          <CrudField className="span-2" label="Pickup address" onChange={(value) => update("pickup", value)} optional={hasPickupContact} required={!hasPickupContact} value={form.pickup} />
-          <CrudField label="Destination name" onChange={(value) => update("receiver", value)} optional value={form.receiver} />
-          <CrudField label="Destination phone" onChange={(value) => update("receiverPhone", value)} optional value={form.receiverPhone} />
-          <CrudField className="span-2" label="Destination address" onChange={(value) => update("destination", value)} optional value={form.destination} />
-          <CrudField label="Product name" onChange={(value) => update("product", value)} optional value={form.product} />
-          <CrudField label="Category" onChange={(value) => update("category", value)} optional value={form.category} />
-          <CrudField inputMode="numeric" label="Quantity" onChange={(value) => update("quantity", value)} optional value={form.quantity} />
-          <CrudSelect label="Fee payment" onChange={(value) => update("paymentMethod", value)} options={["Cash", "Banking"]} value={form.paymentMethod} />
-          <CrudField inputMode="numeric" label="Delivery fee" onChange={(value) => update("fee", value)} optional placeholder="Rider sets final fee" value={form.fee} />
+          <p className="field-pair-hint span-2">{t("office.order.pickupRequirement")}</p>
+          <CrudField label={t("office.field.pickupContact")} onChange={(value) => update("pickupContact", value)} optional={hasPickupAddress} required={!hasPickupAddress} value={form.pickupContact} />
+          <CrudField label={t("office.field.pickupPhone")} onChange={(value) => update("pickupPhone", value)} required value={form.pickupPhone} />
+          <CrudField className="span-2" label={t("office.field.pickupAddress")} onChange={(value) => update("pickup", value)} optional={hasPickupContact} required={!hasPickupContact} value={form.pickup} />
+          <CrudField label={t("office.field.destinationName")} onChange={(value) => update("receiver", value)} optional value={form.receiver} />
+          <CrudField label={t("office.field.destinationPhone")} onChange={(value) => update("receiverPhone", value)} optional value={form.receiverPhone} />
+          <CrudField className="span-2" label={t("office.field.destinationAddress")} onChange={(value) => update("destination", value)} optional value={form.destination} />
+          <CrudField label={t("office.field.productName")} onChange={(value) => update("product", value)} optional value={form.product} />
+          <CrudField label={t("office.field.category")} onChange={(value) => update("category", value)} optional value={form.category} />
+          <CrudField inputMode="numeric" label={t("office.field.quantity")} onChange={(value) => update("quantity", value)} optional value={form.quantity} />
+          <CrudSelect label={t("office.field.feePayment")} onChange={(value) => update("paymentMethod", value)} options={[["Cash", t("office.paymentMethod.cash")], ["Banking", t("office.paymentMethod.banking")]]} value={form.paymentMethod} />
+          <CrudField inputMode="numeric" label={t("office.field.deliveryFee")} onChange={(value) => update("fee", value)} optional placeholder={t("office.order.riderSetsFee")} value={form.fee} />
           {form.codEnabled && (
-            <CrudField inputMode="numeric" label="COD amount (MMK)" onChange={(value) => update("cod", value)} optional value={form.cod} />
+            <CrudField inputMode="numeric" label={t("office.field.codAmountMmk")} onChange={(value) => update("cod", value)} optional value={form.cod} />
           )}
-          <CrudSelect label="Order status" onChange={(value) => update("status", value)} options={["pending", "rider_assigned", "rider_accepted", "picked_up", "delivered", "completed", "failed", "cancelled"]} value={form.status} />
-          <CrudSelect label="Fee status" onChange={(value) => update("paymentStatus", value)} options={["unpaid", "paid"]} value={form.paymentStatus} />
+          <CrudSelect label={t("office.field.orderStatus")} onChange={(value) => update("status", value)} options={["pending", "rider_assigned", "rider_accepted", "picked_up", "delivered", "completed", "failed", "cancelled"].map((status) => [status, t(`status.${status}`)])} value={form.status} />
+          <CrudSelect label={t("office.field.feeStatus")} onChange={(value) => update("paymentStatus", value)} options={["unpaid", "paid"].map((status) => [status, t(`status.${status}`)])} value={form.paymentStatus} />
           <div className="order-toggle-grid span-2">
             <label className="switch-row glass">
-              <span><strong>Important order</strong><small>Flag this order for extra attention</small></span>
+              <span><strong>{t("office.order.important")}</strong><small>{t("office.order.importantHelp")}</small></span>
               <input checked={form.important} onChange={(event) => update("important", event.target.checked)} type="checkbox" />
               <i />
             </label>
             <label className="switch-row glass">
-              <span><strong>Fragile item</strong><small>Mark package as fragile for handling</small></span>
+              <span><strong>{t("office.order.fragile")}</strong><small>{t("office.order.fragileHelp")}</small></span>
               <input checked={form.fragile} onChange={(event) => update("fragile", event.target.checked)} type="checkbox" />
               <i />
             </label>
             <label className="switch-row glass">
-              <span><strong>Product COD</strong><small>Rider collects product payment separately</small></span>
+              <span><strong>{t("office.field.productCod")}</strong><small>{t("office.order.productCodHelp")}</small></span>
               <input checked={form.codEnabled} onChange={(event) => update("codEnabled", event.target.checked)} type="checkbox" />
               <i />
             </label>
           </div>
-          <CrudField className="span-2" label="Client note" onChange={(value) => update("note", value)} optional value={form.note} />
-          <CrudField className="span-2" label="Internal note" onChange={(value) => update("internalNote", value)} optional value={form.internalNote} />
+          <CrudField className="span-2" label={t("office.field.clientNote")} onChange={(value) => update("note", value)} optional value={form.note} />
+          <CrudField className="span-2" label={t("office.field.internalNote")} onChange={(value) => update("internalNote", value)} optional value={form.internalNote} />
         </div>
         <div className="modal-actions">
-          <button className="btn secondary" onClick={close} type="button">Cancel</button>
-          <button className="btn primary" disabled={submitting} type="submit">{submitting ? "Saving..." : "Save order"}</button>
+          <button className="btn secondary" onClick={close} type="button">{t("action.cancel")}</button>
+          <button className="btn primary" disabled={submitting} type="submit">{submitting ? t("common.saving") : t("office.action.saveOrder")}</button>
         </div>
       </form>
     </div>
   );
 }
 
+function validateRiderEditorForm(form, t) {
+  const errors = {};
+  const values = {
+    id: String(form.id || "").trim(),
+    name: String(form.name || "").trim(),
+    phone: String(form.phone || "").trim(),
+    email: String(form.email || "").trim(),
+    password: String(form.password || ""),
+    vehicle: String(form.vehicle || "").trim(),
+    area: String(form.area || "").trim(),
+  };
+
+  if (!values.id) errors.id = t("office.riderForm.codeRequired");
+  else if (values.id.length > 50) errors.id = t("office.riderForm.codeMax");
+  if (!values.name) errors.name = t("office.riderForm.nameRequired");
+  else if (values.name.length > 255) errors.name = t("office.riderForm.nameMax");
+  if (!values.phone) errors.phone = t("office.riderForm.phoneRequired");
+  else if (values.phone.length > 30) errors.phone = t("office.riderForm.phoneMax");
+  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = t("office.riderForm.emailInvalid");
+  else if (values.email.length > 255) errors.email = t("office.riderForm.emailMax");
+  if (values.password && values.password.length < 8) errors.password = t("office.riderForm.passwordMin");
+  if (values.vehicle.length > 100) errors.vehicle = t("office.riderForm.vehicleMax");
+  if (values.area.length > 255) errors.area = t("office.riderForm.areaMax");
+
+  return errors;
+}
+
+function riderResponseErrors(error) {
+  const aliases = {
+    code: "id",
+    current_area: "area",
+    vehicle_type: "vehicle",
+  };
+  const fieldErrors = {};
+  const unmappedErrors = [];
+
+  Object.entries(error?.payload?.errors || {}).forEach(([field, messages]) => {
+    const message = (Array.isArray(messages) ? messages : [messages]).filter(Boolean).join(" ");
+    const formField = aliases[field] || field;
+
+    if (["id", "name", "phone", "email", "password", "status", "vehicle", "area"].includes(formField)) {
+      fieldErrors[formField] = message;
+    } else if (message) {
+      unmappedErrors.push(message);
+    }
+  });
+
+  return { fieldErrors, unmappedErrors };
+}
+
 function RiderEditorModal({ close, onSave, rider }) {
+  const { t } = useI18n();
   const [form, setForm] = useState({
     _apiId: rider._apiId,
     id: rider.id || `R-${String(Date.now()).slice(-4)}`,
@@ -2229,7 +2327,18 @@ function RiderEditorModal({ close, onSave, rider }) {
     password: "",
   });
   const [submitting, setSubmitting] = useState(false);
-  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [requestError, setRequestError] = useState(null);
+  const update = (key, value) => {
+    setFieldErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    setRequestError(null);
+    setForm((current) => ({ ...current, [key]: value }));
+  };
 
   return (
     <div className="modal-backdrop">
@@ -2237,28 +2346,71 @@ function RiderEditorModal({ close, onSave, rider }) {
         className="operation-modal compact glass"
         onSubmit={async (event) => {
           event.preventDefault();
+          const validationErrors = validateRiderEditorForm(form, t);
+
+          if (Object.keys(validationErrors).length) {
+            setFieldErrors(validationErrors);
+            setRequestError({ kind: "validation", message: t("office.riderForm.validationSummary"), status: null });
+            return;
+          }
+
           setSubmitting(true);
-          await onSave(form);
-          setSubmitting(false);
+          setFieldErrors({});
+          setRequestError(null);
+
+          try {
+            await onSave({
+              ...form,
+              id: form.id.trim(),
+              name: form.name.trim(),
+              phone: form.phone.trim(),
+              email: form.email.trim(),
+              vehicle: form.vehicle.trim(),
+              area: form.area.trim(),
+            });
+          } catch (saveError) {
+            const responseErrors = riderResponseErrors(saveError);
+            const responseMessage = [
+              saveError?.payload?.message,
+              ...responseErrors.unmappedErrors,
+            ].filter(Boolean).join(" ") || saveError?.message || t("office.riderForm.saveError");
+
+            setFieldErrors(responseErrors.fieldErrors);
+            setRequestError({
+              kind: saveError?.response ? "response" : "request",
+              message: responseMessage,
+              status: saveError?.response?.status || null,
+            });
+          } finally {
+            setSubmitting(false);
+          }
         }}
+        noValidate
       >
         <div className="drawer-header">
-          <div><p className="eyebrow">RIDER CRUD</p><h2>{form._apiId ? `Edit ${form.name}` : "Add rider"}</h2></div>
-          <button className="icon-btn" onClick={close} type="button"><Icon name="close" /></button>
+          <div><p className="eyebrow">{t("office.eyebrow.riderCrud")}</p><h2>{form._apiId ? t("office.action.editNamed", { name: form.name }) : t("office.action.addRider")}</h2></div>
+          <button aria-label={t("common.close")} className="icon-btn" onClick={close} type="button"><Icon name="close" /></button>
         </div>
         <div className="crud-grid">
-          <CrudField label="Rider code" onChange={(value) => update("id", value)} required value={form.id} />
-          <CrudField label="Name" onChange={(value) => update("name", value)} required value={form.name} />
-          <CrudField label="Phone" onChange={(value) => update("phone", value)} required value={form.phone} />
-          <CrudField label="Email" onChange={(value) => update("email", value)} type="email" value={form.email} />
-          <CrudField className="span-2" label={form._apiId ? "New password" : "Password"} onChange={(value) => update("password", value)} type="password" value={form.password} />
-          <CrudSelect label="Status" onChange={(value) => update("status", value)} options={["available", "online", "busy", "offline", "on_break", "suspended"]} value={form.status} />
-          <CrudField label="Vehicle" onChange={(value) => update("vehicle", value)} value={form.vehicle} />
-          <CrudField label="Current area" onChange={(value) => update("area", value)} value={form.area} />
+          {requestError && (
+            <div className="auth-error rider-form-error span-2" role="alert">
+              <strong>{requestError.kind === "validation" ? t("office.riderForm.validationError") : requestError.kind === "response" ? t("office.riderForm.responseError") : t("office.riderForm.requestError")}</strong>
+              <span>{requestError.message}</span>
+              {requestError.status && <small>{t("office.riderForm.responseStatus", { status: requestError.status })}</small>}
+            </div>
+          )}
+          <CrudField error={fieldErrors.id} label={t("office.field.riderCode")} name="id" onChange={(value) => update("id", value)} required value={form.id} />
+          <CrudField error={fieldErrors.name} label={t("office.field.name")} name="name" onChange={(value) => update("name", value)} required value={form.name} />
+          <CrudField error={fieldErrors.phone} label={t("office.field.phone")} name="phone" onChange={(value) => update("phone", value)} required value={form.phone} />
+          <CrudField error={fieldErrors.email} label={t("office.field.email")} name="email" onChange={(value) => update("email", value)} type="email" value={form.email} />
+          <CrudField className="span-2" error={fieldErrors.password} label={form._apiId ? t("office.field.newPassword") : t("office.field.password")} name="password" onChange={(value) => update("password", value)} type="password" value={form.password} />
+          <CrudSelect error={fieldErrors.status} label={t("office.field.status")} name="status" onChange={(value) => update("status", value)} options={["available", "online", "busy", "offline", "on_break", "suspended"].map((status) => [status, t(`status.${status}`)])} value={form.status} />
+          <CrudField error={fieldErrors.vehicle} label={t("office.field.vehicle")} name="vehicle" onChange={(value) => update("vehicle", value)} value={form.vehicle} />
+          <CrudField error={fieldErrors.area} label={t("office.field.currentArea")} name="area" onChange={(value) => update("area", value)} value={form.area} />
         </div>
         <div className="modal-actions">
-          <button className="btn secondary" onClick={close} type="button">Cancel</button>
-          <button className="btn primary" disabled={submitting} type="submit">{submitting ? "Saving..." : "Save rider"}</button>
+          <button className="btn secondary" onClick={close} type="button">{t("action.cancel")}</button>
+          <button className="btn primary" disabled={submitting} type="submit">{submitting ? t("common.saving") : t("office.action.saveRider")}</button>
         </div>
       </form>
     </div>
@@ -2266,6 +2418,7 @@ function RiderEditorModal({ close, onSave, rider }) {
 }
 
 function RiderSettlementModal({ close, onSave, rider }) {
+  const { t } = useI18n();
   const [form, setForm] = useState({
     amount: rider.cashHeld || 0,
     riderOilCost: "",
@@ -2295,7 +2448,7 @@ function RiderSettlementModal({ close, onSave, rider }) {
               settlementError?.payload?.message ||
               Object.values(settlementError?.payload?.errors || {})?.[0]?.[0] ||
               settlementError?.message ||
-              "Could not collect rider fees.",
+              t("office.settlement.collectError"),
             );
           } finally {
             setSubmitting(false);
@@ -2303,25 +2456,25 @@ function RiderSettlementModal({ close, onSave, rider }) {
         }}
       >
         <div className="drawer-header">
-          <div><p className="eyebrow">RIDER SETTLEMENT</p><h2>Collect held fees</h2></div>
-          <button className="icon-btn" onClick={close} type="button"><Icon name="close" /></button>
+          <div><p className="eyebrow">{t("office.eyebrow.riderSettlement")}</p><h2>{t("office.settlement.collectHeldFees")}</h2></div>
+          <button aria-label={t("common.close")} className="icon-btn" onClick={close} type="button"><Icon name="close" /></button>
         </div>
         <div className="settlement-summary glass">
           <span><Icon name="wallet" size={18} /></span>
-          <div><small>Rider</small><strong>{rider.name}</strong></div>
-          <div><small>Currently held</small><strong>{money(rider.cashHeld)}</strong></div>
+          <div><small>{t("common.rider")}</small><strong>{rider.name}</strong></div>
+          <div><small>{t("office.settlement.currentlyHeld")}</small><strong>{money(rider.cashHeld)}</strong></div>
         </div>
         <div className="crud-grid">
-          <CrudField inputMode="numeric" label="Amount collected" onChange={(value) => update("amount", value)} required value={form.amount} />
-          <CrudField inputMode="numeric" label="Rider oil cost" onChange={(value) => update("riderOilCost", value)} value={form.riderOilCost} />
-          <CrudSelect label="Payment method" onChange={(value) => update("paymentMethod", value)} options={[["cash", "Cash"], ["mobile_banking", "Mobile banking"], ["bank_transfer", "Bank transfer"], ["other", "Other"]]} value={form.paymentMethod} />
-          <CrudField className="span-2" label="Settlement note" onChange={(value) => update("note", value)} value={form.note} />
+          <CrudField inputMode="numeric" label={t("office.field.amountCollected")} onChange={(value) => update("amount", value)} required value={form.amount} />
+          <CrudField inputMode="numeric" label={t("office.field.riderOilCost")} onChange={(value) => update("riderOilCost", value)} value={form.riderOilCost} />
+          <CrudSelect label={t("office.field.paymentMethod")} onChange={(value) => update("paymentMethod", value)} options={["cash", "mobile_banking", "bank_transfer", "other"].map((method) => [method, t(`office.paymentMethod.${method}`)])} value={form.paymentMethod} />
+          <CrudField className="span-2" label={t("office.field.settlementNote")} onChange={(value) => update("note", value)} value={form.note} />
           {error && <p className="auth-error span-2">{error}</p>}
         </div>
         <div className="modal-actions">
-          <button className="btn secondary" onClick={close} type="button">Cancel</button>
+          <button className="btn secondary" onClick={close} type="button">{t("action.cancel")}</button>
           <button className="btn primary" disabled={submitting || Number(form.amount || 0) <= 0} type="submit">
-            {submitting ? "Saving..." : "Collect fees"}
+            {submitting ? t("common.saving") : t("office.action.collectFees")}
           </button>
         </div>
       </form>
@@ -2330,6 +2483,7 @@ function RiderSettlementModal({ close, onSave, rider }) {
 }
 
 function FinanceCategoryModal({ category, close, onSave }) {
+  const { t } = useI18n();
   const [form, setForm] = useState({
     _apiId: category._apiId,
     id: category.id,
@@ -2342,16 +2496,17 @@ function FinanceCategoryModal({ category, close, onSave }) {
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
 
   return (
-    <CrudModal close={close} eyebrow="FINANCE CATEGORY" onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? `Edit ${form.name}` : "Add category"} value={form}>
-      <CrudField label="Name" onChange={(value) => update("name", value)} required value={form.name} />
-      <CrudSelect label="Type" onChange={(value) => update("type", value)} options={["income", "expense"]} value={form.type} />
-      <CrudSelect label="Status" onChange={(value) => update("isActive", value === "active")} options={[["active", "Active"], ["inactive", "Inactive"]]} value={form.isActive ? "active" : "inactive"} />
-      <CrudField className="span-2" label="Description" onChange={(value) => update("description", value)} value={form.description} />
+    <CrudModal close={close} eyebrow={t("office.eyebrow.financeCategory")} onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? t("office.action.editNamed", { name: form.name }) : t("office.action.addCategory")} value={form}>
+      <CrudField label={t("office.field.name")} onChange={(value) => update("name", value)} required value={form.name} />
+      <CrudSelect label={t("office.field.type")} onChange={(value) => update("type", value)} options={["income", "expense"].map((type) => [type, t(`status.${type}`)])} value={form.type} />
+      <CrudSelect label={t("office.field.status")} onChange={(value) => update("isActive", value === "active")} options={["active", "inactive"].map((status) => [status, t(`status.${status}`)])} value={form.isActive ? "active" : "inactive"} />
+      <CrudField className="span-2" label={t("office.field.description")} onChange={(value) => update("description", value)} value={form.description} />
     </CrudModal>
   );
 }
 
 function CommissionRuleModal({ close, onSave, riders, rule }) {
+  const { t } = useI18n();
   const [form, setForm] = useState({
     _apiId: rule._apiId,
     id: rule.id,
@@ -2366,18 +2521,19 @@ function CommissionRuleModal({ close, onSave, riders, rule }) {
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
 
   return (
-    <CrudModal close={close} eyebrow="COMMISSION RULE" onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? `Edit ${form.name}` : "Add commission rule"} value={form}>
-      <CrudField label="Name" onChange={(value) => update("name", value)} required value={form.name} />
-      <CrudSelect label="Rider scope" onChange={(value) => update("riderId", value)} options={[["", "All riders"], ...riders.map((rider) => [rider._apiId, rider.name])]} value={form.riderId} />
-      <CrudSelect label="Type" onChange={(value) => update("type", value)} options={[["none", "No commission"], ["fixed", "Fixed amount"], ["percentage", "Percentage"], ["fixed_plus_percentage", "Fixed plus percentage"]]} value={form.type} />
-      <CrudSelect label="Status" onChange={(value) => update("isActive", value === "active")} options={[["active", "Active"], ["inactive", "Inactive"]]} value={form.isActive ? "active" : "inactive"} />
-      <CrudField inputMode="numeric" label="Fixed amount" onChange={(value) => update("fixedAmount", value)} value={form.fixedAmount} />
-      <CrudField inputMode="numeric" label="Percentage" onChange={(value) => update("percentage", value)} value={form.percentage} />
+    <CrudModal close={close} eyebrow={t("office.eyebrow.commissionRule")} onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? t("office.action.editNamed", { name: form.name }) : t("office.action.addCommissionRule")} value={form}>
+      <CrudField label={t("office.field.name")} onChange={(value) => update("name", value)} required value={form.name} />
+      <CrudSelect label={t("office.field.riderScope")} onChange={(value) => update("riderId", value)} options={[["", t("office.filter.allRiders")], ...riders.map((rider) => [rider._apiId, rider.name])]} value={form.riderId} />
+      <CrudSelect label={t("office.field.type")} onChange={(value) => update("type", value)} options={[["none", t("office.commission.none")], ["fixed", t("office.commission.fixed")], ["percentage", t("office.commission.percentage")], ["fixed_plus_percentage", t("office.commission.fixedPlusPercentage")]]} value={form.type} />
+      <CrudSelect label={t("office.field.status")} onChange={(value) => update("isActive", value === "active")} options={["active", "inactive"].map((status) => [status, t(`status.${status}`)])} value={form.isActive ? "active" : "inactive"} />
+      <CrudField inputMode="numeric" label={t("office.field.fixedAmount")} onChange={(value) => update("fixedAmount", value)} value={form.fixedAmount} />
+      <CrudField inputMode="numeric" label={t("office.field.percentage")} onChange={(value) => update("percentage", value)} value={form.percentage} />
     </CrudModal>
   );
 }
 
 function FinanceTransactionModal({ categories, close, customers, onSave, orders, riders, transaction, users }) {
+  const { t } = useI18n();
   const today = todayDateInputValue();
   const [form, setForm] = useState({
     _apiId: transaction._apiId,
@@ -2401,22 +2557,23 @@ function FinanceTransactionModal({ categories, close, customers, onSave, orders,
   const clientUsers = users.filter((user) => user.role === "client");
 
   return (
-    <CrudModal close={close} eyebrow="FINANCE TRANSACTION" onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? `Edit ${form.id}` : "Add transaction"} value={form}>
-      <CrudSelect label="Type" onChange={(value) => update("type", value)} options={["income", "expense"]} value={form.type} />
-      <CrudSelect label="Category" onChange={(value) => update("categoryId", value)} options={[["", "Uncategorized"], ...categoryOptions]} value={form.categoryId} />
-      <CrudField inputMode="numeric" label="Amount" onChange={(value) => update("amount", value)} required value={form.amount} />
-      <CrudSelect label="Payment method" onChange={(value) => update("paymentMethod", value)} options={[["cash", "Cash"], ["mobile_banking", "Mobile banking"], ["bank_transfer", "Bank transfer"], ["other", "Other"]]} value={form.paymentMethod} />
-      <CrudField label="Transaction date" onChange={(value) => update("transactionDate", value)} required type="date" value={form.transactionDate} />
-      <CrudSelect label="Rider" onChange={(value) => update("riderId", value)} options={[["", "No rider"], ...riders.map((rider) => [rider._apiId, rider.name])]} value={form.riderId} />
-      <CrudSelect label="Order" onChange={(value) => update("orderApiId", value)} options={[["", "No order"], ...orders.slice(0, 100).map((order) => [order._apiId, order.id])]} value={form.orderApiId} />
-      <CrudSelect label="Client" onChange={(value) => update("clientUserId", value)} options={[["", "No client"], ...clientUsers.map((user) => [user._apiId, user.name])]} value={form.clientUserId} />
-      <CrudSelect label="Customer" onChange={(value) => update("customerId", value)} options={[["", "No customer"], ...customers.map((customer) => [customer._apiId, customer.name])]} value={form.customerId} />
-      <CrudField className="span-2" label="Description" onChange={(value) => update("description", value)} value={form.description} />
+    <CrudModal close={close} eyebrow={t("office.eyebrow.financeTransaction")} onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? t("office.action.editNamed", { name: form.id }) : t("office.action.addTransaction")} value={form}>
+      <CrudSelect label={t("office.field.type")} onChange={(value) => update("type", value)} options={["income", "expense"].map((type) => [type, t(`status.${type}`)])} value={form.type} />
+      <CrudSelect label={t("office.field.category")} onChange={(value) => update("categoryId", value)} options={[["", t("office.common.uncategorized")], ...categoryOptions]} value={form.categoryId} />
+      <CrudField inputMode="numeric" label={t("office.field.amount")} onChange={(value) => update("amount", value)} required value={form.amount} />
+      <CrudSelect label={t("office.field.paymentMethod")} onChange={(value) => update("paymentMethod", value)} options={["cash", "mobile_banking", "bank_transfer", "other"].map((method) => [method, t(`office.paymentMethod.${method}`)])} value={form.paymentMethod} />
+      <CrudField label={t("office.field.transactionDate")} onChange={(value) => update("transactionDate", value)} required type="date" value={form.transactionDate} />
+      <CrudSelect label={t("common.rider")} onChange={(value) => update("riderId", value)} options={[["", t("office.common.noRider")], ...riders.map((rider) => [rider._apiId, rider.name])]} value={form.riderId} />
+      <CrudSelect label={t("office.field.order")} onChange={(value) => update("orderApiId", value)} options={[["", t("office.common.noOrder")], ...orders.slice(0, 100).map((order) => [order._apiId, order.id])]} value={form.orderApiId} />
+      <CrudSelect label={t("common.client")} onChange={(value) => update("clientUserId", value)} options={[["", t("office.common.noClient")], ...clientUsers.map((user) => [user._apiId, user.name])]} value={form.clientUserId} />
+      <CrudSelect label={t("office.field.customer")} onChange={(value) => update("customerId", value)} options={[["", t("office.common.noCustomer")], ...customers.map((customer) => [customer._apiId, customer.name])]} value={form.customerId} />
+      <CrudField className="span-2" label={t("office.field.description")} onChange={(value) => update("description", value)} value={form.description} />
     </CrudModal>
   );
 }
 
 function UserEditorModal({ close, onSave, user }) {
+  const { t } = useI18n();
   const [form, setForm] = useState({
     _apiId: user._apiId,
     id: user.id,
@@ -2430,17 +2587,18 @@ function UserEditorModal({ close, onSave, user }) {
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
 
   return (
-    <CrudModal close={close} eyebrow="USER CRUD" onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? `Edit ${form.name}` : "Add user"} value={form}>
-      <CrudField label="Name" onChange={(value) => update("name", value)} required value={form.name} />
-      <CrudField label="Email" onChange={(value) => update("email", value)} required value={form.email} />
-      <CrudField label="Phone" onChange={(value) => update("phone", value)} required value={form.phone} />
-      <CrudSelect label="Role" onChange={(value) => update("role", value)} options={["client", "rider", "office_admin", "super_admin"]} value={form.role} />
-      <CrudField className="span-2" label={form._apiId ? "New password" : "Password"} onChange={(value) => update("password", value)} required={!form._apiId} type="password" value={form.password} />
+    <CrudModal close={close} eyebrow={t("office.eyebrow.userCrud")} onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? t("office.action.editNamed", { name: form.name }) : t("office.action.addUser")} value={form}>
+      <CrudField label={t("office.field.name")} onChange={(value) => update("name", value)} required value={form.name} />
+      <CrudField label={t("office.field.email")} onChange={(value) => update("email", value)} required value={form.email} />
+      <CrudField label={t("office.field.phone")} onChange={(value) => update("phone", value)} required value={form.phone} />
+      <CrudSelect label={t("office.field.role")} onChange={(value) => update("role", value)} options={["client", "rider", "office_admin", "super_admin"].map((role) => [role, t(`role.${role}`)])} value={form.role} />
+      <CrudField className="span-2" label={form._apiId ? t("office.field.newPassword") : t("office.field.password")} onChange={(value) => update("password", value)} required={!form._apiId} type="password" value={form.password} />
     </CrudModal>
   );
 }
 
 function AdminProfilePage({ onSave, user }) {
+  const { t } = useI18n();
   const [form, setForm] = useState({
     name: user?.name || "",
     email: user?.email || "",
@@ -2484,7 +2642,7 @@ function AdminProfilePage({ onSave, user }) {
 
   return (
     <section className="panel glass profile-page">
-      <PanelHeading eyebrow="ACCOUNT" title="Office admin profile" />
+      <PanelHeading eyebrow={t("office.nav.account")} title={t("office.profile.title")} />
       <form
         className="profile-form"
         onSubmit={async (event) => {
@@ -2494,7 +2652,7 @@ function AdminProfilePage({ onSave, user }) {
           setError("");
 
           if (form.password && form.password !== form.passwordConfirmation) {
-            setError("New password and confirmation do not match.");
+            setError(t("office.profile.passwordMismatch"));
             setSaving(false);
             return;
           }
@@ -2514,7 +2672,7 @@ function AdminProfilePage({ onSave, user }) {
               profileError?.payload?.message ||
               Object.values(profileError?.payload?.errors || {})?.[0]?.[0] ||
               profileError?.message ||
-              "Could not save profile.",
+              t("office.profile.saveError"),
             );
           } finally {
             setSaving(false);
@@ -2523,11 +2681,11 @@ function AdminProfilePage({ onSave, user }) {
       >
         <div className="profile-summary glass">
           <ProfileAvatar className="large" previewUrl={photoPreview} user={user} />
-          <div><strong>{user?.name || "Office user"}</strong><small>{user?.role?.replaceAll("_", " ") || "office admin"}</small></div>
+          <div><strong>{user?.name || t("office.profile.officeUser")}</strong><small>{user?.role ? t(`role.${user.role}`) : t("role.office_admin")}</small></div>
         </div>
         <label className="photo-upload glass">
           <ProfileAvatar previewUrl={photoPreview} user={user} />
-          <span><strong>Profile photo</strong><small>Upload a JPG or PNG up to 2 MB</small></span>
+          <span><strong>{t("office.profile.photo")}</strong><small>{t("office.profile.photoHelp")}</small></span>
           <input
             accept="image/*"
             onChange={(event) => update("photoFile", event.target.files?.[0] || null)}
@@ -2535,17 +2693,17 @@ function AdminProfilePage({ onSave, user }) {
           />
         </label>
         <div className="crud-grid">
-          <CrudField label="Full name" onChange={(value) => update("name", value)} required value={form.name} />
-          <CrudField label="Email" onChange={(value) => update("email", value)} required type="email" value={form.email} />
-          <CrudField inputMode="tel" label="Phone" onChange={(value) => update("phone", value)} required value={form.phone} />
-          <CrudField label="Current password" onChange={(value) => update("currentPassword", value)} type="password" value={form.currentPassword} />
-          <CrudField label="New password" onChange={(value) => update("password", value)} type="password" value={form.password} />
-          <CrudField label="Confirm new password" onChange={(value) => update("passwordConfirmation", value)} type="password" value={form.passwordConfirmation} />
+          <CrudField label={t("office.field.fullName")} onChange={(value) => update("name", value)} required value={form.name} />
+          <CrudField label={t("office.field.email")} onChange={(value) => update("email", value)} required type="email" value={form.email} />
+          <CrudField inputMode="tel" label={t("office.field.phone")} onChange={(value) => update("phone", value)} required value={form.phone} />
+          <CrudField label={t("office.field.currentPassword")} onChange={(value) => update("currentPassword", value)} type="password" value={form.currentPassword} />
+          <CrudField label={t("office.field.newPassword")} onChange={(value) => update("password", value)} type="password" value={form.password} />
+          <CrudField label={t("office.field.confirmNewPassword")} onChange={(value) => update("passwordConfirmation", value)} type="password" value={form.passwordConfirmation} />
           {error && <p className="auth-error span-2">{error}</p>}
-          {saved && <p className="profile-success span-2">Profile saved.</p>}
+          {saved && <p className="profile-success span-2">{t("office.profile.saved")}</p>}
         </div>
         <div className="profile-actions">
-          <button className="btn primary" disabled={saving} type="submit">{saving ? "Saving..." : "Save profile"}</button>
+          <button className="btn primary" disabled={saving} type="submit">{saving ? t("common.saving") : t("action.saveProfile")}</button>
         </div>
       </form>
     </section>
@@ -2553,6 +2711,7 @@ function AdminProfilePage({ onSave, user }) {
 }
 
 function CustomerEditorModal({ close, customer, onSave, users }) {
+  const { t } = useI18n();
   const clientUsers = users.filter((user) => user.role === "client");
   const [form, setForm] = useState({
     _apiId: customer._apiId,
@@ -2569,19 +2728,20 @@ function CustomerEditorModal({ close, customer, onSave, users }) {
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
 
   return (
-    <CrudModal close={close} eyebrow="CLIENT CRUD" onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? `Edit ${form.name}` : "Add client"} value={form}>
-      <CrudSelect label="Linked client user" onChange={(value) => update("userId", value)} options={[["", "No linked user"], ...clientUsers.map((user) => [user._apiId, user.name])]} value={form.userId} />
-      <CrudSelect label="Type" onChange={(value) => update("type", value)} options={["individual", "business"]} value={form.type} />
-      <CrudField label="Name" onChange={(value) => update("name", value)} required value={form.name} />
-      <CrudField label="Phone" onChange={(value) => update("phone", value)} required value={form.phone} />
-      <CrudField label="Email" onChange={(value) => update("email", value)} value={form.email} />
-      <CrudField label="Address" onChange={(value) => update("address", value)} value={form.address} />
-      <CrudField className="span-2" label="Note" onChange={(value) => update("note", value)} value={form.note} />
+    <CrudModal close={close} eyebrow={t("office.eyebrow.clientCrud")} onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? t("office.action.editNamed", { name: form.name }) : t("office.action.addClient")} value={form}>
+      <CrudSelect label={t("office.field.linkedClientUser")} onChange={(value) => update("userId", value)} options={[["", t("office.common.noLinkedUser")], ...clientUsers.map((user) => [user._apiId, user.name])]} value={form.userId} />
+      <CrudSelect label={t("office.field.type")} onChange={(value) => update("type", value)} options={["individual", "business"].map((type) => [type, t(`status.${type}`)])} value={form.type} />
+      <CrudField label={t("office.field.name")} onChange={(value) => update("name", value)} required value={form.name} />
+      <CrudField label={t("office.field.phone")} onChange={(value) => update("phone", value)} required value={form.phone} />
+      <CrudField label={t("office.field.email")} onChange={(value) => update("email", value)} value={form.email} />
+      <CrudField label={t("office.field.address")} onChange={(value) => update("address", value)} value={form.address} />
+      <CrudField className="span-2" label={t("office.field.note")} onChange={(value) => update("note", value)} value={form.note} />
     </CrudModal>
   );
 }
 
 function ShopEditorModal({ close, customers, onSave, shop }) {
+  const { t } = useI18n();
   const [form, setForm] = useState({
     _apiId: shop._apiId,
     id: shop.id,
@@ -2599,25 +2759,26 @@ function ShopEditorModal({ close, customers, onSave, shop }) {
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
 
   return (
-    <CrudModal close={close} eyebrow="PICKUP CRUD" onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? `Edit ${form.name}` : "Add pickup address"} value={form}>
-      <CrudSelect label="Owner/client" onChange={(value) => update("customerId", value)} options={[["", "No owner"], ...customers.map((customer) => [customer._apiId, customer.name])]} value={form.customerId} />
-      <CrudSelect label="Status" onChange={(value) => update("status", value)} options={["active", "inactive", "suspended"]} value={form.status} />
-      <CrudField label="Pickup name" onChange={(value) => update("name", value)} required value={form.name} />
-      <CrudField label="Contact name" onChange={(value) => update("contactName", value)} value={form.contactName} />
-      <CrudField label="Phone" onChange={(value) => update("phone", value)} required value={form.phone} />
-      <CrudField label="Email" onChange={(value) => update("email", value)} value={form.email} />
-      <CrudField className="span-2" label="Address" onChange={(value) => update("address", value)} required value={form.address} />
+    <CrudModal close={close} eyebrow={t("office.eyebrow.pickupCrud")} onSave={onSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? t("office.action.editNamed", { name: form.name }) : t("office.action.addPickupAddress")} value={form}>
+      <CrudSelect label={t("office.field.ownerClient")} onChange={(value) => update("customerId", value)} options={[["", t("office.customers.noOwner")], ...customers.map((customer) => [customer._apiId, customer.name])]} value={form.customerId} />
+      <CrudSelect label={t("office.field.status")} onChange={(value) => update("status", value)} options={["active", "inactive", "suspended"].map((status) => [status, t(`status.${status}`)])} value={form.status} />
+      <CrudField label={t("office.field.pickupName")} onChange={(value) => update("name", value)} required value={form.name} />
+      <CrudField label={t("office.field.contactName")} onChange={(value) => update("contactName", value)} value={form.contactName} />
+      <CrudField label={t("office.field.phone")} onChange={(value) => update("phone", value)} required value={form.phone} />
+      <CrudField label={t("office.field.email")} onChange={(value) => update("email", value)} value={form.email} />
+      <CrudField className="span-2" label={t("office.field.address")} onChange={(value) => update("address", value)} required value={form.address} />
       <label className="switch-row glass">
-        <span><strong>Default pickup</strong><small>Use first for this owner's shop requests</small></span>
+        <span><strong>{t("office.customers.defaultPickup")}</strong><small>{t("office.customers.defaultPickupHelp")}</small></span>
         <input checked={form.isDefault} onChange={(event) => update("isDefault", event.target.checked)} type="checkbox" />
         <i />
       </label>
-      <CrudField className="span-2" label="Note" onChange={(value) => update("note", value)} value={form.note} />
+      <CrudField className="span-2" label={t("office.field.note")} onChange={(value) => update("note", value)} value={form.note} />
     </CrudModal>
   );
 }
 
 function SettingEditorModal({ close, onSave, setting }) {
+  const { t } = useI18n();
   const [form, setForm] = useState({
     _apiId: setting._apiId,
     id: setting.id,
@@ -2643,36 +2804,38 @@ function SettingEditorModal({ close, onSave, setting }) {
         saveError?.payload?.message ||
         Object.values(saveError?.payload?.errors || {})?.[0]?.[0] ||
         saveError?.message ||
-        "Could not save setting.",
+        t("office.settings.saveError"),
       );
       throw saveError;
     }
   };
 
   return (
-    <CrudModal close={close} error={error} eyebrow="SETTING CRUD" onSave={handleSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? `Edit ${form.key}` : "Add setting"} value={form}>
-      <CrudField disabled={Boolean(form._apiId)} label="Key" onChange={(value) => update("key", value)} required value={form.key} />
+    <CrudModal close={close} error={error} eyebrow={t("office.eyebrow.settingCrud")} onSave={handleSave} setSubmitting={setSubmitting} submitting={submitting} title={form._apiId ? t("office.action.editNamed", { name: form.key }) : t("office.action.addSetting")} value={form}>
+      <CrudField disabled={Boolean(form._apiId)} label={t("office.field.key")} onChange={(value) => update("key", value)} required value={form.key} />
       {form.key === "brand_color" ? (
         <label className="form-field">
-          <span>Value</span>
+          <span>{t("office.field.value")}</span>
           <div className="color-row">
-            <input aria-label="Brand color" onChange={(event) => update("value", event.target.value)} type="color" value={form.value || "#087f74"} />
+            <input aria-label={t("office.settings.brandColor")} onChange={(event) => update("value", event.target.value)} type="color" value={form.value || "#087f74"} />
             <input onChange={(event) => update("value", event.target.value)} required value={form.value} />
           </div>
         </label>
       ) : (
-        <CrudField className="span-2" label="Value" onChange={(value) => update("value", value)} required value={form.value} />
+        <CrudField className="span-2" label={t("office.field.value")} onChange={(value) => update("value", value)} required value={form.value} />
       )}
-      <CrudSelect label="Group" onChange={(value) => update("group", value)} options={["general", "branding", "contact", "notifications", "operations"]} value={form.group} />
-      <CrudField className="span-2" label="Description" onChange={(value) => update("description", value)} value={form.description} />
+      <CrudSelect label={t("office.field.group")} onChange={(value) => update("group", value)} options={["general", "branding", "contact", "notifications", "operations"].map((group) => [group, t(`office.settingGroup.${group}`)])} value={form.group} />
+      <CrudField className="span-2" label={t("office.field.description")} onChange={(value) => update("description", value)} value={form.description} />
       {["brand_color", "app_name"].includes(form.key) && (
-        <p className="muted span-2">This setting is applied live across all portals after save.</p>
+        <p className="muted span-2">{t("office.settings.liveHelp")}</p>
       )}
     </CrudModal>
   );
 }
 
 function CrudModal({ children, close, error = "", eyebrow, onSave, setSubmitting, submitting, title, value }) {
+  const { t } = useI18n();
+
   return (
     <div className="modal-backdrop">
       <form
@@ -2692,35 +2855,41 @@ function CrudModal({ children, close, error = "", eyebrow, onSave, setSubmitting
       >
         <div className="drawer-header">
           <div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div>
-          <button className="icon-btn" onClick={close} type="button"><Icon name="close" /></button>
+          <button aria-label={t("common.close")} className="icon-btn" onClick={close} type="button"><Icon name="close" /></button>
         </div>
         <div className="crud-grid">
           {children}
           {error && <p className="auth-error span-2">{error}</p>}
         </div>
         <div className="modal-actions">
-          <button className="btn secondary" onClick={close} type="button">Cancel</button>
-          <button className="btn primary" disabled={submitting} type="submit">{submitting ? "Saving..." : "Save"}</button>
+          <button className="btn secondary" onClick={close} type="button">{t("action.cancel")}</button>
+          <button className="btn primary" disabled={submitting} type="submit">{submitting ? t("common.saving") : t("office.action.save")}</button>
         </div>
       </form>
     </div>
   );
 }
 
-function CrudField({ className = "", disabled = false, inputMode, label, onChange, optional = false, required = false, type = "text", value }) {
+function CrudField({ className = "", disabled = false, error = "", inputMode, label, name, onChange, optional = false, placeholder = "", required = false, type = "text", value }) {
+  const { t } = useI18n();
+  const errorId = error && name ? `${name}-error` : undefined;
+
   return (
-    <label className={`form-field ${className}`}>
-      <span className="form-field-label">{label}{optional && <small>Optional</small>}</span>
-      <input disabled={disabled} inputMode={inputMode} onChange={(event) => onChange(event.target.value)} required={required} type={type} value={value} />
+    <label className={`form-field ${error ? "has-error" : ""} ${className}`}>
+      <span className="form-field-label">{label}{optional && <small>{t("office.common.optional")}</small>}</span>
+      <input aria-describedby={errorId} aria-invalid={Boolean(error)} disabled={disabled} inputMode={inputMode} name={name} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} required={required} type={type} value={value} />
+      {error && <small className="form-field-error" id={errorId}>{error}</small>}
     </label>
   );
 }
 
-function CrudSelect({ label, onChange, options, value }) {
+function CrudSelect({ error = "", label, name, onChange, options, value }) {
+  const errorId = error && name ? `${name}-error` : undefined;
+
   return (
-    <label className="form-field">
+    <label className={`form-field ${error ? "has-error" : ""}`}>
       <span>{label}</span>
-      <select onChange={(event) => onChange(event.target.value)} value={value}>
+      <select aria-describedby={errorId} aria-invalid={Boolean(error)} name={name} onChange={(event) => onChange(event.target.value)} value={value}>
         {options.map((option) => {
           const optionValue = Array.isArray(option) ? option[0] : option;
           const optionLabel = Array.isArray(option) ? option[1] : option.replaceAll("_", " ");
@@ -2728,10 +2897,13 @@ function CrudSelect({ label, onChange, options, value }) {
           return <option key={optionValue} value={optionValue}>{optionLabel}</option>;
         })}
       </select>
+      {error && <small className="form-field-error" id={errorId}>{error}</small>}
     </label>
   );
 }
 
 function AdminPlaceholder({ page }) {
-  return <section className="panel placeholder admin-placeholder glass"><span><Icon name="settings" size={23} /></span><h2>{page.replace(/\b\w/g, (letter) => letter.toUpperCase())}</h2><p>This module is staged for the next roadmap milestone.</p></section>;
+  const { t } = useI18n();
+
+  return <section className="panel placeholder admin-placeholder glass"><span><Icon name="settings" size={23} /></span><h2>{t("office.placeholder.title", { page: page.replace(/\b\w/g, (letter) => letter.toUpperCase()) })}</h2><p>{t("office.placeholder.help")}</p></section>;
 }

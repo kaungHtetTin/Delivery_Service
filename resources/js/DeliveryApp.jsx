@@ -76,6 +76,7 @@ import { Icon } from "./icons";
 import { ClientPortal } from "./portals/ClientPortal";
 import { RiderPortal } from "./portals/RiderPortal";
 import { AdminPortal } from "./portals/AdminPortal";
+import { I18nProvider, LocaleSwitcher, normalizeLocale, translate, useI18n } from "./i18n";
 import { disablePushNotifications, enablePushNotifications, getBrowserPushPermissionStatus, syncPushNotifications } from "./pushNotifications";
 import { createRealtimeConnection } from "./realtime";
 import { playWorkflowAlert, unlockAlertAudio } from "./alertAudio";
@@ -87,34 +88,34 @@ const portalRoles = {
   rider: ["rider"],
   admin: ["office_admin", "super_admin"],
 };
-const portalNames = {
-  client: "Client",
-  rider: "Rider",
-  admin: "Office",
+const portalTranslationKeys = {
+  client: "common.client",
+  rider: "common.rider",
+  admin: "common.office",
 };
 const emptyRealtimeRecords = [];
 const demoAccounts = {
-  client: ["client@example.test", "Client account"],
-  rider: ["rider@example.test", "Rider account"],
-  admin: ["office@example.test", "Office account"],
+  client: ["client@example.test"],
+  rider: ["rider@example.test"],
+  admin: ["office@example.test"],
 };
 
-const errorMessage = (error) =>
+const errorMessage = (error, fallback = "Something went wrong.") =>
   error?.payload?.message ||
   Object.values(error?.payload?.errors || {})?.[0]?.[0] ||
   error?.message ||
-  "Something went wrong.";
+  fallback;
 
 const alertCooldownMs = 2500;
 
-function showForegroundPushNotification(payload, appBaseUrl = "") {
+function showForegroundPushNotification(payload, appBaseUrl = "", defaultTitle = "Delivery update") {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") {
     return;
   }
 
   const notification = payload?.notification || {};
   const data = payload?.data || {};
-  const title = notification.title || data.title || "Delivery update";
+  const title = notification.title || data.title || defaultTitle;
   const body = notification.body || data.body || "";
   const link = data.link || window.location.href;
   const icon = new URL("pwa-icon-192.png", `${(appBaseUrl || window.location.origin).replace(/\/$/, "")}/`).toString();
@@ -141,8 +142,10 @@ function showForegroundPushNotification(payload, appBaseUrl = "") {
   }
 }
 
-export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "client" }) {
+export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en", initialPortal = "client" }) {
   const portal = portals.has(initialPortal) ? initialPortal : "client";
+  const [locale, setStoredLocale] = useStoredState("flowdrop.locale", normalizeLocale(initialLocale));
+  const activeLocale = normalizeLocale(locale);
   const [auth, setAuth] = useStoredState("flowdrop.auth", null);
   const [orders, setOrders] = useState([]);
   const [riders, setRiders] = useState([]);
@@ -163,7 +166,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
   const [booting, setBooting] = useState(Boolean(auth?.token));
   const [error, setError] = useState("");
   const [socketStatus, setSocketStatus] = useState("disconnected");
-  const [pushStatus, setPushStatus] = useState({ state: "default", message: "Push alerts are off on this device." });
+  const [pushStatus, setPushStatus] = useState({ state: "default", messageKey: "push.offDeviceDetail" });
   const [theme, setTheme] = useState("light");
   const [brand, setBrand] = useStoredState("flowdrop.brand", "#087f74");
   const [appName, setAppName] = useState("FlowDrop Delivery");
@@ -263,16 +266,32 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
     setReportData(null);
     setSystemHealth(null);
     setSocketStatus("disconnected");
-    setPushStatus({ state: "default", message: "Push alerts are off on this device." });
+    setPushStatus({ state: "default", messageKey: "push.offDeviceDetail" });
   };
+
+  const setLocale = useCallback((nextLocale) => {
+    setStoredLocale(normalizeLocale(nextLocale));
+  }, [setStoredLocale]);
+
+  useEffect(() => {
+    document.documentElement.lang = activeLocale.replace("_", "-");
+    document.cookie = `flowdrop_locale=${encodeURIComponent(activeLocale)}; path=/; max-age=31536000; samesite=lax`;
+  }, [activeLocale]);
 
   useEffect(() => {
     configureApi({
       baseUrl: apiBaseUrl,
+      locale: activeLocale,
       token: auth?.token,
       onUnauthorized: clearAuth,
     });
-  }, [apiBaseUrl, auth?.token]);
+  }, [activeLocale, apiBaseUrl, auth?.token]);
+
+  const withLocale = (children) => (
+    <I18nProvider locale={activeLocale} setLocale={setLocale}>
+      {children}
+    </I18nProvider>
+  );
 
   const userThemeKey = auth?.user?.id
     ? `flowdrop.theme.user.${auth.user.id}`
@@ -370,20 +389,20 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
         setFinanceSummary(await fetchFinanceSummary(financeDefaultFilters));
       }
     } catch (loadError) {
-      setError(errorMessage(loadError));
+      setError(errorMessage(loadError, translate(activeLocale, "common.somethingWrong")));
     } finally {
       setLoading(false);
     }
-  }, [hasPortalAccess, portal, publicSettingsHandlers]);
+  }, [activeLocale, hasPortalAccess, portal, publicSettingsHandlers]);
 
   const handleForegroundPush = useCallback((payload) => {
     maybePlayPayloadSound(payload);
-    showForegroundPushNotification(payload, appBaseUrl);
+    showForegroundPushNotification(payload, appBaseUrl, translate(activeLocale, "notification.deliveryUpdate"));
     loadData();
-  }, [appBaseUrl, loadData, maybePlayPayloadSound]);
+  }, [activeLocale, appBaseUrl, loadData, maybePlayPayloadSound]);
 
   const enablePushAlerts = useCallback(async () => {
-    setPushStatus({ state: "working", message: "Enabling push alerts..." });
+    setPushStatus({ state: "working", messageKey: "push.enablingDetail" });
 
     try {
       await unlockAlertAudio();
@@ -396,14 +415,14 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
       return status;
     } catch (pushError) {
       console.warn("[firebase] push_enable_failed", { message: pushError?.message });
-      const status = { state: "error", message: "Push alerts could not be enabled." };
+      const status = { state: "error", messageKey: "push.enableFailedDetail" };
       setPushStatus(status);
       return status;
     }
   }, [appBaseUrl, handleForegroundPush, pushStorageKey]);
 
   const disablePushAlerts = useCallback(async () => {
-    setPushStatus({ state: "working", message: "Disabling push alerts..." });
+    setPushStatus({ state: "working", messageKey: "push.disablingDetail" });
 
     try {
       const status = await disablePushNotifications({ storageKey: pushStorageKey });
@@ -412,7 +431,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
       return nextStatus;
     } catch (pushError) {
       console.warn("[firebase] push_disable_failed", { message: pushError?.message });
-      const status = { state: "error", message: "Push alerts could not be disabled." };
+      const status = { state: "error", messageKey: "push.disableFailedDetail" };
       setPushStatus(status);
       return status;
     }
@@ -1053,11 +1072,11 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
   };
 
   if (booting) {
-    return <LoadingScreen appIconUrl={appIconUrl} appName={appName} theme={theme} themeStyle={themeStyle} />;
+    return withLocale(<LoadingScreen appIconUrl={appIconUrl} appName={appName} theme={theme} themeStyle={themeStyle} />);
   }
 
   if (!auth?.token) {
-    return (
+    return withLocale(
       <AuthScreen
         appIconUrl={appIconUrl}
         appName={appName}
@@ -1071,7 +1090,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
   }
 
   if (!hasPortalAccess) {
-    return (
+    return withLocale(
       <RoleMismatch
         appIconUrl={appIconUrl}
         appName={appName}
@@ -1084,9 +1103,9 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
     );
   }
 
-  return (
+  return withLocale(
     <div className="app-root" data-theme={theme} style={themeStyle}>
-      {loading && <div className="data-loading">Loading live data...</div>}
+      {loading && <LiveDataLoading />}
       {error && <div className="data-error">{error}</div>}
       {portal === "client" && (
           <ClientPortal
@@ -1209,13 +1228,21 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialPortal = "clie
   );
 }
 
+function LiveDataLoading() {
+  const { t } = useI18n();
+
+  return <div className="data-loading">{t("common.loadingLiveData")}</div>;
+}
+
 function LoadingScreen({ appIconUrl = "", appName, theme, themeStyle }) {
+  const { t } = useI18n();
+
   return (
     <div className="app-root auth-page" data-theme={theme} style={themeStyle}>
       <section className="auth-panel glass">
         <div className="auth-brand">
           <span>{appIconUrl ? <img alt="" src={appIconUrl} /> : <Icon name="navigation" />}</span>
-          <div><strong>{appName}</strong><small>Checking session</small></div>
+          <div><strong>{appName}</strong><small>{t("auth.checkingSession")}</small></div>
         </div>
       </section>
     </div>
@@ -1223,6 +1250,7 @@ function LoadingScreen({ appIconUrl = "", appName, theme, themeStyle }) {
 }
 
 function AuthScreen({ appIconUrl = "", appName, onLogin, onRegister, portal, theme, themeStyle }) {
+  const { t } = useI18n();
   const [mode, setMode] = useState("login");
   const [form, setForm] = useState({
     name: "",
@@ -1248,7 +1276,7 @@ function AuthScreen({ appIconUrl = "", appName, onLogin, onRegister, portal, the
         await onLogin({ email: form.email, password: form.password });
       }
     } catch (authError) {
-      setError(errorMessage(authError));
+      setError(errorMessage(authError, t("common.somethingWrong")));
     } finally {
       setSubmitting(false);
     }
@@ -1270,49 +1298,50 @@ function AuthScreen({ appIconUrl = "", appName, onLogin, onRegister, portal, the
         <div className="auth-brand">
           <span>{appIconUrl ? <img alt="" src={appIconUrl} /> : <Icon name="navigation" />}</span>
           <div>
-            <strong>{appName} {portalNames[portal]}</strong>
-            <small>{mode === "signup" ? "Create your client account" : "Sign in to continue"}</small>
+            <strong>{appName} {t(portalTranslationKeys[portal])}</strong>
+            <small>{mode === "signup" ? t("auth.createClientAccount") : t("auth.signInToContinue")}</small>
           </div>
         </div>
+        <LocaleSwitcher />
         <div className="auth-tabs">
-          <button className={mode === "login" ? "active" : ""} onClick={() => setMode("login")} type="button">Login</button>
-          {canRegister && <button className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")} type="button">Sign up</button>}
+          <button className={mode === "login" ? "active" : ""} onClick={() => setMode("login")} type="button">{t("action.login")}</button>
+          {canRegister && <button className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")} type="button">{t("action.signUp")}</button>}
         </div>
         <form onSubmit={submit}>
           {mode === "signup" && (
             <label className="form-field">
-              <span>Name</span>
+              <span>{t("auth.name")}</span>
               <input onChange={(event) => update("name", event.target.value)} required value={form.name} />
             </label>
           )}
           {mode === "signup" && (
             <label className="form-field">
-              <span>Phone number</span>
+              <span>{t("auth.phoneNumber")}</span>
               <input inputMode="tel" onChange={(event) => update("phone", event.target.value)} placeholder="09 xxx xxx xxx" required value={form.phone} />
             </label>
           )}
           <label className="form-field">
-            <span>Email</span>
+            <span>{t("auth.email")}</span>
             <input onChange={(event) => update("email", event.target.value)} required type="email" value={form.email} />
           </label>
           <label className="form-field">
-            <span>Password</span>
+            <span>{t("auth.password")}</span>
             <input minLength={8} onChange={(event) => update("password", event.target.value)} required type="password" value={form.password} />
           </label>
           {mode === "signup" && (
             <label className="form-field">
-              <span>Confirm password</span>
+              <span>{t("auth.confirmPassword")}</span>
               <input minLength={8} onChange={(event) => update("password_confirmation", event.target.value)} required type="password" value={form.password_confirmation} />
             </label>
           )}
           {error && <p className="auth-error">{error}</p>}
           <button className="btn primary full" disabled={submitting} type="submit">
-            {submitting ? "Please wait..." : mode === "signup" ? "Create account" : "Login"}
+            {submitting ? t("auth.pleaseWait") : mode === "signup" ? t("auth.createAccount") : t("action.login")}
             <Icon name="arrowRight" size={16} />
           </button>
         </form>
         <button className="auth-demo" onClick={useDemoAccount} type="button">
-          Use seeded {demoAccounts[portal][1]}: {demoAccounts[portal][0]} / password
+          {t("auth.useSeeded", { account: t(`auth.demo${portal === "admin" ? "Office" : portal[0].toUpperCase() + portal.slice(1)}`), email: demoAccounts[portal][0] })}
         </button>
       </section>
     </div>
@@ -1320,18 +1349,20 @@ function AuthScreen({ appIconUrl = "", appName, onLogin, onRegister, portal, the
 }
 
 function RoleMismatch({ appIconUrl = "", appName, onLogout, portal, theme, themeStyle, user }) {
+  const { t } = useI18n();
+
   return (
     <div className="app-root auth-page" data-theme={theme} style={themeStyle}>
       <section className="auth-panel glass">
         <div className="auth-brand">
           <span><Icon name="lock" /></span>
           <div>
-            <strong>Wrong portal</strong>
-            <small>{user.name} is signed in as {user.role.replaceAll("_", " ")}</small>
+            <strong>{t("auth.wrongPortal")}</strong>
+            <small>{t("auth.signedInAs", { name: user.name, role: t(`role.${user.role}`) })}</small>
           </div>
         </div>
-        <p className="muted">This route requires a {portalNames[portal]} account.</p>
-        <button className="btn primary full" onClick={onLogout} type="button">Use another account</button>
+        <p className="muted">{t("portal.requiresAccount", { portal: t(portalTranslationKeys[portal]) })}</p>
+        <button className="btn primary full" onClick={onLogout} type="button">{t("action.useAnotherAccount")}</button>
       </section>
     </div>
   );

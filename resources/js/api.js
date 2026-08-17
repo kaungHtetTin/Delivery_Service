@@ -1,12 +1,17 @@
 const apiConfig = {
   baseUrl: import.meta.env.VITE_API_BASE_URL || "/api",
+  locale: "en",
   token: null,
   onUnauthorized: null,
 };
 
-export function configureApi({ baseUrl, token, onUnauthorized } = {}) {
+export function configureApi({ baseUrl, locale, token, onUnauthorized } = {}) {
   if (baseUrl) {
     apiConfig.baseUrl = baseUrl;
+  }
+
+  if (locale) {
+    apiConfig.locale = locale;
   }
 
   apiConfig.token = token || null;
@@ -19,6 +24,7 @@ async function request(path, options = {}) {
   const response = await fetch(`${apiConfig.baseUrl}${path}`, {
     headers: {
       Accept: "application/json",
+      "X-Locale": apiConfig.locale,
       ...(isFormData ? {} : { "Content-Type": "application/json" }),
       ...(apiConfig.token ? { Authorization: `Bearer ${apiConfig.token}` } : {}),
       ...options.headers,

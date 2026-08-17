@@ -26,6 +26,7 @@
             data-api-base-url="{{ url('/api') }}"
             data-portal="{{ $portal ?? 'client' }}"
             data-service-worker-url="{{ url('/service-worker.js') }}"
+            data-locale="{{ app()->getLocale() }}"
         ></div>
     </body>
 </html>

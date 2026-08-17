@@ -17,8 +17,8 @@ export function currentMonthDateRange(date = new Date()) {
   };
 }
 
-export const currentDateLabel = () =>
-  new Date().toLocaleDateString("en-US", {
+export const currentDateLabel = (locale = "en") =>
+  new Date().toLocaleDateString(locale === "my" ? "my-MM" : "en-US", {
     weekday: "long",
     day: "2-digit",
     month: "long",

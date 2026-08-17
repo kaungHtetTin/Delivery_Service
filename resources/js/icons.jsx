@@ -31,6 +31,7 @@ const paths = {
   menu: "M4 6h16M4 12h16M4 18h16",
   mail: "M4 6h16v12H4V6Zm0 0 8 6 8-6",
   refresh: "M20 6v5h-5m4.2-.8A7.5 7.5 0 0 0 5 7m-1 11v-5h5m-4.2.8A7.5 7.5 0 0 0 19 17",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0 0c2.2-2.5 3.4-5.5 3.4-9S14.2 5.5 12 3m0 18c-2.2-2.5-3.4-5.5-3.4-9S9.8 5.5 12 3M3.6 9h16.8M3.6 15h16.8",
 };
 
 export function Icon({ name, size = 18, className = "" }) {

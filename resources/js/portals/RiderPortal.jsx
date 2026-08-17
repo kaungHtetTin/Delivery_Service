@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Icon } from "../icons";
-import { deliveryFeeCashDue, formatDeliveryFeeLabel, money, useStoredState } from "../utils";
+import { deliveryFeeCashDue, useStoredState } from "../utils";
 import { nextRiderActions } from "../data";
-import { AccountHealthPanel, AddressBlock, ImportantOrderBadge, InfiniteListFooter, MobileNav, MobilePlaceholder, MobileTopbar, NotificationList, StatusBadge, useInfiniteList } from "../components/shared";
+import { AccountHealthPanel, AddressBlock, DayNightToggle, ImportantOrderBadge, InfiniteListFooter, MobileNav, MobilePlaceholder, MobileTopbar, NotificationList, StatusBadge, useInfiniteList } from "../components/shared";
 import { bumpQueuedLocationRetry, countQueuedRiderLocations, enqueueRiderLocation, getQueuedRiderLocations, removeQueuedLocation } from "../offlineLocationQueue";
 import { closeRiderGpsStatusNotification, ensureGpsNotificationPermission, isInstalledPwa, showRiderGpsStatusNotification } from "../pwaGpsStatusNotification";
+import { supportedLocales, useI18n } from "../i18n";
 
 const historyStatuses = new Set(["completed", "failed", "cancelled"]);
 const dutyActiveStatuses = new Set(["online", "available", "busy"]);
@@ -30,11 +32,39 @@ const gpsLinkedOrderStatuses = new Set([
   "rider_assigned",
 ]);
 
-const gpsErrorMessages = {
-  1: "Location permission was denied. You can continue working, but office cannot see your live position.",
-  2: "Location is unavailable right now. Move outside or check GPS/network settings.",
-  3: "Location request timed out. Tracking will retry automatically.",
+const gpsErrorKeys = {
+  1: "rider.gps.permissionDenied",
+  2: "rider.gps.locationUnavailable",
+  3: "rider.gps.timeout",
 };
+
+function localizedStatusLabel(status, t) {
+  const key = `status.${status}`;
+  const translated = t(key);
+
+  return translated === key ? String(status || "").replaceAll("_", " ") : translated;
+}
+
+function localizedMoney(amount, locale, t) {
+  return `${Number(amount || 0).toLocaleString(locale === "my" ? "my-MM" : "en-US")} ${t("common.currency")}`;
+}
+
+function localizedDeliveryFeeLabel(order, locale, t) {
+  return order.status === "completed" || Number(order.fee) > 0
+    ? localizedMoney(order.fee, locale, t)
+    : t("client.deliveryFee.pending");
+}
+
+function localizedRiderAction(nextStatus, t) {
+  const keys = {
+    rider_accepted: "rider.workflow.confirmAccept",
+    picked_up: "rider.workflow.pickUp",
+    delivered: "rider.workflow.delivered",
+    completed: "rider.detail.completeOrder",
+  };
+
+  return keys[nextStatus] ? t(keys[nextStatus]) : t("rider.detail.workflowComplete");
+}
 
 function distanceMeters(from, to) {
   if (!from || !to) {
@@ -78,6 +108,7 @@ function shouldDropQueuedLocation(error) {
 }
 
 export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disablePushAlerts, enablePushAlerts, mapTileUrl, markNotificationRead, notifications = [], onGpsEvent, onLocation, onLogout, onRefresh, onStartActive, onStopActive, onThemeChange, orders, progressOrder, pushStatus, riders, saveProfile, searchTransferCandidates, socketStatus = "disconnected", theme, transferOrder, user }) {
+  const { t } = useI18n();
   const [page, setPage] = useStoredState("flowdrop.rider.page", "jobs");
   const [selectedId, setSelectedId] = useStoredState("flowdrop.rider.selectedOrder", null);
   const rider = riders[0];
@@ -96,13 +127,33 @@ export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disable
     onStopActive,
     rider,
   });
+  const openAccount = () => {
+    setSelectedId(null);
+    setPage("account");
+  };
+  const openNotifications = () => {
+    setSelectedId(null);
+    setPage("notifications");
+  };
+  const profileMenu = (
+    <RiderProfileMenu
+      onAccount={openAccount}
+      onLogout={onLogout}
+      onRefresh={onRefresh}
+      onThemeChange={onThemeChange}
+      rider={rider}
+      socketStatus={socketStatus}
+      theme={theme}
+      user={user}
+    />
+  );
 
   if (!rider) {
     return (
       <div className="mobile-app rider-app">
-        <MobileTopbar appIconUrl={appIconUrl} appName={appName} onRefresh={onRefresh} onThemeChange={onThemeChange} socketStatus={socketStatus} theme={theme} unreadCount={unreadCount} />
+        <MobileTopbar appIconUrl={appIconUrl} appName={appName} compactActions profileMenu={profileMenu} socketStatus={socketStatus} theme={theme} unreadCount={unreadCount} />
         <main className="mobile-content">
-          <MobilePlaceholder icon="bike" title="No rider profile" />
+          <MobilePlaceholder icon="bike" title={t("rider.noProfile")} />
         </main>
       </div>
     );
@@ -113,7 +164,7 @@ export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disable
 
     return (
       <div className="mobile-app rider-app">
-        <MobileTopbar appIconUrl={appIconUrl} appName={appName} onRefresh={onRefresh} onThemeChange={onThemeChange} socketStatus={socketStatus} theme={theme} unreadCount={unreadCount} />
+        <MobileTopbar appIconUrl={appIconUrl} appName={appName} compactActions onNotifications={openNotifications} profileMenu={profileMenu} socketStatus={socketStatus} theme={theme} unreadCount={unreadCount} />
         <main className="mobile-content">
           <RiderJobDetail
             gpsTracking={gpsTracking}
@@ -135,22 +186,22 @@ export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disable
   }
   return (
     <div className="mobile-app rider-app">
-      <MobileTopbar appIconUrl={appIconUrl} appName={appName} onNotifications={() => setPage("notifications")} onRefresh={onRefresh} onThemeChange={onThemeChange} socketStatus={socketStatus} theme={theme} unreadCount={unreadCount} />
+      <MobileTopbar appIconUrl={appIconUrl} appName={appName} compactActions onNotifications={openNotifications} profileMenu={profileMenu} socketStatus={socketStatus} theme={theme} unreadCount={unreadCount} />
       <main className="mobile-content">
         {page === "jobs" && <RiderJobs gpsTracking={gpsTracking} onOpen={setSelectedId} orders={activeOrders} rider={rider} />}
         {page === "history" && <RiderHistory onOpen={setSelectedId} orders={historyOrders} />}
         {page === "gps" && <GpsStatus activeOrders={activeOrders} gpsTracking={gpsTracking} mapTileUrl={mapTileUrl} rider={rider} />}
-        {page === "notifications" && <NotificationList notifications={notifications} onDisablePush={disablePushAlerts} onEnablePush={enablePushAlerts} onRead={markNotificationRead} pushStatus={pushStatus} title="Notifications" />}
+        {page === "notifications" && <NotificationList notifications={notifications} onDisablePush={disablePushAlerts} onEnablePush={enablePushAlerts} onRead={markNotificationRead} pushStatus={pushStatus} title={t("common.notifications")} />}
         {page === "account" && <RiderAccount onLogout={onLogout} pushStatus={pushStatus} rider={rider} saveProfile={saveProfile} socketStatus={socketStatus} user={user} />}
       </main>
       <MobileNav
         active={page}
         items={[
-          ["jobs", "box", "Jobs", false, incompleteOrderCount],
-          ["history", "clock", "History"],
-          ["gps", "location", "GPS"],
-          ["notifications", "bell", "Alerts", false, unreadCount],
-          ["account", "user", "Account"],
+          ["jobs", "box", t("rider.nav.jobs"), false, incompleteOrderCount],
+          ["history", "clock", t("rider.nav.history")],
+          ["gps", "location", t("rider.nav.gps")],
+          ["notifications", "bell", t("rider.nav.alerts"), false, unreadCount],
+          ["account", "user", t("rider.nav.account")],
         ]}
         onNavigate={setPage}
       />
@@ -158,8 +209,8 @@ export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disable
   );
 }
 
-function riderUserInitials(user, rider) {
-  const name = user?.name || rider?.name || "Rider";
+function riderUserInitials(user, rider, fallback) {
+  const name = user?.name || rider?.name || fallback;
 
   return name
     .split(" ")
@@ -169,15 +220,155 @@ function riderUserInitials(user, rider) {
     .toUpperCase();
 }
 
-function RiderProfileAvatar({ previewUrl = "", rider, user }) {
+function RiderProfileAvatar({ large = true, previewUrl = "", rider, user }) {
+  const { t } = useI18n();
   const photoUrl = previewUrl || user?.profile_photo_url;
+  const className = `profile-avatar${large ? " large" : ""}`;
 
   return photoUrl
-    ? <img alt="" className="profile-avatar large" src={photoUrl} />
-    : <span className="profile-avatar large">{riderUserInitials(user, rider)}</span>;
+    ? <img alt="" className={className} src={photoUrl} />
+    : <span className={className}>{riderUserInitials(user, rider, t("common.rider"))}</span>;
+}
+
+function RiderProfileConnectionStatus({ status }) {
+  const { t } = useI18n();
+  const connected = status === "connected";
+  const label = t(connected ? "common.online" : "common.offline");
+
+  return (
+    <span aria-label={label} className={`profile-connection-status ${connected ? "connected" : "disconnected"}`} title={label}>
+      <span aria-hidden="true" className="profile-connection-dot" />
+      {label}
+    </span>
+  );
+}
+
+function RiderProfileMenu({ onAccount, onLogout, onRefresh, onThemeChange, rider, socketStatus, theme, user }) {
+  const { locale, setLocale, t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [languageModalOpen, setLanguageModalOpen] = useState(false);
+  const menuRef = useRef(null);
+  const displayName = user?.name || rider?.name || t("common.rider");
+  const selectedLocale = supportedLocales.find((item) => item.code === locale) || supportedLocales[0];
+
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+
+    const closeOnOutsideClick = (event) => {
+      if (!menuRef.current?.contains(event.target) && !event.target.closest?.(".language-modal")) {
+        setOpen(false);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") {
+        if (languageModalOpen) {
+          setLanguageModalOpen(false);
+        } else {
+          setOpen(false);
+        }
+      }
+    };
+
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [languageModalOpen, open]);
+
+  const runAction = (action) => {
+    action?.();
+    setLanguageModalOpen(false);
+    setOpen(false);
+  };
+
+  const selectLanguage = (nextLocale) => {
+    setLocale?.(nextLocale);
+    setLanguageModalOpen(false);
+    setOpen(false);
+  };
+
+  return (
+    <div className="profile-menu rider-profile-menu" ref={menuRef}>
+      <button
+        aria-expanded={open}
+        aria-haspopup="true"
+        aria-label={t("rider.profile.openMenu")}
+        className={`profile-trigger compact${open ? " active" : ""}`}
+        onClick={() => setOpen((current) => !current)}
+        type="button"
+      >
+        <RiderProfileAvatar large={false} rider={rider} user={user} />
+      </button>
+      {open && (
+        <div className="profile-dropdown client-profile-dropdown rider-profile-dropdown glass">
+          <div className="profile-dropdown-head">
+            <RiderProfileAvatar large={false} rider={rider} user={user} />
+            <div className="profile-dropdown-identity">
+              <strong>{displayName}</strong>
+              <small>{user?.email || rider?.email || t("rider.profile.noEmail")}</small>
+            </div>
+            <RiderProfileConnectionStatus status={socketStatus} />
+          </div>
+          <div className="profile-dropdown-settings">
+            <button aria-haspopup="dialog" onClick={() => setLanguageModalOpen(true)} type="button">
+              <Icon name="globe" size={17} />
+              <span>{t("common.language")}</span>
+              <span className="profile-row-value">{selectedLocale.menuLabel}</span>
+              <Icon className="profile-row-chevron" name="chevronRight" size={16} />
+            </button>
+            <button onClick={() => runAction(onRefresh)} type="button"><Icon name="refresh" size={17} /> <span>{t("action.refresh")}</span></button>
+            <button onClick={() => runAction(onAccount)} type="button"><Icon name="user" size={17} /> <span>{t("rider.nav.account")}</span><Icon className="profile-row-chevron" name="chevronRight" size={16} /></button>
+            <div className="profile-dropdown-toggle">
+              <span><Icon name={theme === "dark" ? "sun" : "moon"} size={17} /> {t("rider.profile.theme")}</span>
+              <DayNightToggle onChange={onThemeChange} theme={theme} />
+            </div>
+          </div>
+          <div className="profile-dropdown-footer">
+            <button className="danger" onClick={() => runAction(onLogout)} type="button"><Icon name="close" size={17} /> <span>{t("action.signOut")}</span></button>
+          </div>
+        </div>
+      )}
+      {languageModalOpen && createPortal((
+        <div className="language-modal-backdrop" onMouseDown={() => setLanguageModalOpen(false)}>
+          <section
+            aria-labelledby="rider-language-modal-title"
+            aria-modal="true"
+            className="language-modal"
+            onMouseDown={(event) => event.stopPropagation()}
+            role="dialog"
+          >
+            <div className="language-modal-head">
+              <span className="language-modal-icon"><Icon name="globe" size={19} /></span>
+              <h2 id="rider-language-modal-title">{t("common.language")}</h2>
+              <button aria-label={t("common.close")} className="icon-btn" onClick={() => setLanguageModalOpen(false)} type="button"><Icon name="close" size={18} /></button>
+            </div>
+            <div className="language-modal-options">
+              {supportedLocales.map((item) => {
+                const selected = locale === item.code;
+
+                return (
+                  <button className={selected ? "active" : ""} key={item.code} onClick={() => selectLanguage(item.code)} type="button">
+                    <span className="language-option-code">{item.shortLabel}</span>
+                    <span className="language-option-name">{item.menuLabel}</span>
+                    <span className="language-option-check">{selected && <Icon name="check" size={16} />}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      ), document.querySelector(".app-root") || document.body)}
+    </div>
+  );
 }
 
 function RiderAccount({ onLogout, pushStatus, rider, saveProfile, socketStatus, user }) {
+  const { t } = useI18n();
   const [form, setForm] = useState({
     name: user?.name || rider?.name || "",
     email: user?.email || rider?.email || "",
@@ -223,7 +414,7 @@ function RiderAccount({ onLogout, pushStatus, rider, saveProfile, socketStatus, 
     profileError?.payload?.message ||
     Object.values(profileError?.payload?.errors || {})?.[0]?.[0] ||
     profileError?.message ||
-    "Could not save profile.";
+    t("rider.account.saveError");
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -232,7 +423,7 @@ function RiderAccount({ onLogout, pushStatus, rider, saveProfile, socketStatus, 
     setError("");
 
     if (form.password && form.password !== form.passwordConfirmation) {
-      setError("New password and confirmation do not match.");
+      setError(t("rider.account.passwordMismatch"));
       setSaving(false);
       return;
     }
@@ -256,41 +447,41 @@ function RiderAccount({ onLogout, pushStatus, rider, saveProfile, socketStatus, 
 
   return (
     <section className="page-section rider-account-page">
-      <p className="eyebrow">ACCOUNT</p>
-      <h1>Rider profile</h1>
+      <p className="eyebrow">{t("rider.account.account")}</p>
+      <h1>{t("rider.account.title")}</h1>
       <AccountHealthPanel pushStatus={pushStatus} socketStatus={socketStatus} />
       <form className="account-panel glass rider-account-form" onSubmit={handleSubmit}>
         <div className="profile-summary glass">
           <RiderProfileAvatar previewUrl={photoPreview} rider={rider} user={user} />
           <div>
-            <strong>{form.name || "Rider"}</strong>
-            <small>{rider?.id || "Rider account"} - {rider?.status?.replaceAll("_", " ") || "active"}</small>
+            <strong>{form.name || t("common.rider")}</strong>
+            <small>{rider?.id || t("rider.account.riderAccount")} - {rider?.status ? localizedStatusLabel(rider.status, t) : t("rider.account.activeFallback")}</small>
           </div>
         </div>
         <label className="photo-upload glass">
           <RiderProfileAvatar previewUrl={photoPreview} rider={rider} user={user} />
-          <span><strong>Profile photo</strong><small>JPG or PNG up to 2 MB</small></span>
+          <span><strong>{t("rider.account.photo")}</strong><small>{t("rider.account.fileHelp")}</small></span>
           <input
             accept="image/*"
             onChange={(event) => update("photoFile", event.target.files?.[0] || null)}
             type="file"
           />
         </label>
-        <RiderProfileField label="Full name" onChange={(value) => update("name", value)} required value={form.name} />
-        <RiderProfileField inputMode="tel" label="Phone number" onChange={(value) => update("phone", value)} required value={form.phone} />
-        <RiderProfileField label="Email" onChange={(value) => update("email", value)} required type="email" value={form.email} />
+        <RiderProfileField label={t("rider.account.fullName")} onChange={(value) => update("name", value)} required value={form.name} />
+        <RiderProfileField inputMode="tel" label={t("rider.account.phoneNumber")} onChange={(value) => update("phone", value)} required value={form.phone} />
+        <RiderProfileField label={t("rider.account.email")} onChange={(value) => update("email", value)} required type="email" value={form.email} />
         <div className="rider-password-group">
-          <span className="eyebrow">PASSWORD</span>
-          <RiderProfileField label="Current password" onChange={(value) => update("currentPassword", value)} type="password" value={form.currentPassword} />
-          <RiderProfileField label="New password" onChange={(value) => update("password", value)} type="password" value={form.password} />
-          <RiderProfileField label="Confirm new password" onChange={(value) => update("passwordConfirmation", value)} type="password" value={form.passwordConfirmation} />
+          <span className="eyebrow">{t("rider.account.password")}</span>
+          <RiderProfileField label={t("rider.account.currentPassword")} onChange={(value) => update("currentPassword", value)} type="password" value={form.currentPassword} />
+          <RiderProfileField label={t("rider.account.newPassword")} onChange={(value) => update("password", value)} type="password" value={form.password} />
+          <RiderProfileField label={t("rider.account.confirmPassword")} onChange={(value) => update("passwordConfirmation", value)} type="password" value={form.passwordConfirmation} />
         </div>
         {error && <p className="auth-error">{error}</p>}
-        {saved && <p className="profile-success">Profile saved.</p>}
-        <button className="btn primary full" disabled={saving} type="submit">{saving ? "Saving..." : "Save profile"}</button>
+        {saved && <p className="profile-success">{t("rider.account.saved")}</p>}
+        <button className="btn primary full" disabled={saving} type="submit">{saving ? t("common.saving") : t("action.saveProfile")}</button>
       </form>
       <button className="btn secondary full account-logout" onClick={onLogout} type="button">
-        <Icon name="lock" size={16} /> Logout
+        <Icon name="lock" size={16} /> {t("action.logout")}
       </button>
     </section>
   );
@@ -306,9 +497,11 @@ function RiderProfileField({ inputMode, label, onChange, required = false, type 
 }
 
 function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation, onStartActive, onStopActive, rider }) {
+  const { locale, t } = useI18n();
   const [permission, setPermission] = useState("unknown");
   const [trackingState, setTrackingState] = useState("idle");
   const [message, setMessage] = useState("");
+  const [messageKey, setMessageKey] = useState("");
   const [lastPosition, setLastPosition] = useState(rider?.currentLocation || null);
   const [lastSentAt, setLastSentAt] = useState(rider?.currentLocation?.recordedAt || "");
   const [queuedCount, setQueuedCount] = useState(0);
@@ -388,14 +581,16 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
     setQueuedCount(await countQueuedRiderLocations(riderRef.current));
   };
 
-  const queueLocation = async (payload, queueMessage) => {
+  const queueLocation = async (payload, { key = "", text = "" } = {}) => {
     await enqueueRiderLocation(riderRef.current, payload);
     await refreshQueuedCount();
     setTrackingState("warning");
-    setMessage(queueMessage);
+    setMessage(text);
+    setMessageKey(key);
     showRiderGpsStatusNotification({
       appBaseUrl: appBaseUrlRef.current,
       lastSentAt,
+      locale,
       queuedCount: queuedCount + 1,
       state: "warning",
     }).catch(() => {});
@@ -406,6 +601,7 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
       appBaseUrl: appBaseUrlRef.current,
       accuracy: details.accuracy ?? lastPosition?.accuracy ?? null,
       lastSentAt: details.lastSentAt || lastSentAt,
+      locale,
       queuedCount: details.queuedCount ?? queuedCount,
       state: details.state || trackingState,
     }).catch(() => {});
@@ -430,7 +626,7 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
     try {
       await onGpsEventRef.current(activeRider, {
         event,
-        message: details.message || message || "",
+        message: details.message || message || (messageKey ? t(messageKey) : ""),
         permission: details.permission || permission,
         trackingState: details.trackingState || trackingState,
         queuedCount: details.queuedCount ?? queuedCount,
@@ -490,11 +686,13 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
       2: "position_unavailable",
       3: "timeout",
     };
-    const nextMessage = gpsErrorMessages[error.code] || "Could not read GPS location.";
+    const nextMessageKey = gpsErrorKeys[error.code] || "rider.gps.couldNotRead";
+    const nextMessage = t(nextMessageKey);
 
     setPermission(nextPermission);
     setTrackingState("warning");
-    setMessage(nextMessage);
+    setMessage("");
+    setMessageKey(nextMessageKey);
     updateGpsStatusNotification({ state: "warning" });
     reportGpsEvent(eventByCode[error.code] || "position_unavailable", {
       message: nextMessage,
@@ -505,10 +703,11 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
 
   const requestCurrentPosition = () => {
     if (!navigator.geolocation) {
-      const unsupportedMessage = "This browser does not support GPS tracking.";
+      const unsupportedMessage = t("rider.gps.browserUnsupported");
 
       setTrackingState("warning");
-      setMessage(unsupportedMessage);
+      setMessage("");
+      setMessageKey("rider.gps.browserUnsupported");
       reportGpsEvent("unsupported", {
         message: unsupportedMessage,
         trackingState: "warning",
@@ -525,10 +724,11 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
 
   const startWatcher = () => {
     if (!navigator.geolocation) {
-      const unsupportedMessage = "This browser does not support GPS tracking.";
+      const unsupportedMessage = t("rider.gps.browserUnsupported");
 
       setTrackingState("warning");
-      setMessage(unsupportedMessage);
+      setMessage("");
+      setMessageKey("rider.gps.browserUnsupported");
       reportGpsEvent("unsupported", {
         message: unsupportedMessage,
         trackingState: "warning",
@@ -542,6 +742,7 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
 
     setTrackingState("starting");
     setMessage("");
+    setMessageKey("");
     updateGpsStatusNotification({ state: "starting" });
     requestCurrentPosition();
 
@@ -637,9 +838,9 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
         longitude: coords.longitude,
         sentAt: now,
       };
-      const queueMessage = "Network is offline. GPS is active and this location was queued.";
+      const queueMessage = t("rider.gps.networkQueued");
 
-      await queueLocation(locationPayload, queueMessage);
+      await queueLocation(locationPayload, { key: "rider.gps.networkQueued" });
       reportGpsEvent("offline_queued", {
         message: queueMessage,
         queuedCount: queuedCount + 1,
@@ -660,7 +861,8 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
       };
       setPermission("granted");
       setTrackingState(coords.accuracy && coords.accuracy > 100 ? "warning" : "active");
-      setMessage(coords.accuracy && coords.accuracy > 100 ? "GPS accuracy is weak, but tracking is still running." : "");
+      setMessage("");
+      setMessageKey(coords.accuracy && coords.accuracy > 100 ? "rider.gps.weakAccuracy" : "");
       updateGpsStatusNotification({
         accuracy: coords.accuracy ?? null,
         lastSentAt: recordedAt,
@@ -668,7 +870,7 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
       });
       if (coords.accuracy && coords.accuracy > 100) {
         reportGpsEvent("poor_accuracy", {
-          message: "GPS accuracy is weak, but tracking is still running.",
+          message: t("rider.gps.weakAccuracy"),
           permission: "granted",
           trackingState: "warning",
           accuracy: coords.accuracy,
@@ -681,13 +883,12 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
         longitude: coords.longitude,
         sentAt: now,
       };
-      await queueLocation(
-        locationPayload,
-        error?.payload?.message ||
-          Object.values(error?.payload?.errors || {})?.[0]?.[0] ||
-          error?.message ||
-          "Could not send GPS location. This location was queued for retry.",
-      );
+      const queueError = error?.payload?.message ||
+        Object.values(error?.payload?.errors || {})?.[0]?.[0] ||
+        error?.message || "";
+      await queueLocation(locationPayload, queueError
+        ? { text: queueError }
+        : { key: "rider.gps.sendQueuedError" });
     } finally {
       setSending(false);
     }
@@ -697,6 +898,8 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
     if (!dutyActive) {
       stopWatcher();
       setTrackingState("idle");
+      setMessage("");
+      setMessageKey("");
       closeRiderGpsStatusNotification().catch(() => {});
       return undefined;
     }
@@ -707,7 +910,7 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
       stopWatcher();
       closeRiderGpsStatusNotification().catch(() => {});
     };
-  }, [dutyActive, permission, rider?._apiId]);
+  }, [dutyActive, locale, permission, rider?._apiId]);
 
   useEffect(() => {
     const handleOnline = () => resumeForegroundTracking();
@@ -734,11 +937,12 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
       window.removeEventListener("pageshow", handlePageShow);
       document.removeEventListener("visibilitychange", handleVisible);
     };
-  }, [dutyActive, rider?._apiId]);
+  }, [dutyActive, locale, rider?._apiId]);
 
   const startDuty = async () => {
     setTrackingState("starting");
     setMessage("");
+    setMessageKey("");
 
     try {
       await ensureGpsNotificationPermission();
@@ -747,12 +951,11 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
       await flushQueuedLocations();
     } catch (error) {
       setTrackingState("warning");
-      setMessage(
-        error?.payload?.message ||
+      const startError = error?.payload?.message ||
         Object.values(error?.payload?.errors || {})?.[0]?.[0] ||
-        error?.message ||
-        "Could not start active duty.",
-      );
+        error?.message || "";
+      setMessage(startError);
+      setMessageKey(startError ? "" : "rider.gps.startError");
     }
   };
 
@@ -760,18 +963,18 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
     stopWatcher();
     setTrackingState("idle");
     setMessage("");
+    setMessageKey("");
     closeRiderGpsStatusNotification().catch(() => {});
 
     try {
       await onStopActive?.(rider);
     } catch (error) {
       setTrackingState("warning");
-      setMessage(
-        error?.payload?.message ||
+      const stopError = error?.payload?.message ||
         Object.values(error?.payload?.errors || {})?.[0]?.[0] ||
-        error?.message ||
-        "Could not stop active duty.",
-      );
+        error?.message || "";
+      setMessage(stopError);
+      setMessageKey(stopError ? "" : "rider.gps.stopError");
     }
   };
 
@@ -780,7 +983,7 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
     flushing,
     lastPosition,
     lastSentAt,
-    message,
+    message: message || (messageKey ? t(messageKey) : ""),
     permission,
     pwaInstalled: isInstalledPwa(),
     queuedCount,
@@ -793,11 +996,14 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
 }
 
 function RiderJobs({ gpsTracking, onOpen, orders, rider }) {
+  const { locale, t } = useI18n();
   const gpsLabel = gpsTracking.dutyActive
-    ? (gpsTracking.lastSentAt ? `GPS active - ${new Date(gpsTracking.lastSentAt).toLocaleTimeString()}` : "GPS starting")
-    : "GPS inactive";
+    ? (gpsTracking.lastSentAt
+        ? t("rider.jobs.gpsActive", { time: new Date(gpsTracking.lastSentAt).toLocaleTimeString(locale === "my" ? "my-MM" : "en-US") })
+        : t("rider.jobs.gpsStarting"))
+    : t("rider.jobs.gpsInactive");
   const queueLabel = gpsTracking.queuedCount > 0
-    ? `, ${gpsTracking.queuedCount} queued`
+    ? t("rider.jobs.queueSuffix", { count: gpsTracking.queuedCount })
     : "";
   const pagedOrders = useInfiniteList(orders, {
     pageSize: 8,
@@ -808,24 +1014,24 @@ function RiderJobs({ gpsTracking, onOpen, orders, rider }) {
     <>
       <section className="rider-hero">
         <div>
-          <p className="eyebrow">RIDER WORKSPACE</p>
-          <h1>Good evening, {rider.name.split(" ")[0]}</h1>
+          <p className="eyebrow">{t("rider.jobs.workspace")}</p>
+          <h1>{t("rider.jobs.greeting", { name: rider.name.split(" ")[0] })}</h1>
           <p><span className={`online-dot ${gpsTracking.dutyActive ? "" : "offline"}`} /> {gpsLabel}{queueLabel}</p>
         </div>
         <label className="availability">
-          <small>{gpsTracking.dutyActive ? "ACTIVE" : "OFFLINE"}</small>
+          <small>{t(gpsTracking.dutyActive ? "rider.jobs.active" : "rider.jobs.offline")}</small>
           <input checked={gpsTracking.dutyActive} onChange={(event) => (event.target.checked ? gpsTracking.startDuty() : gpsTracking.stopDuty())} type="checkbox" />
           <i />
         </label>
       </section>
       <section className="mini-metrics">
-        <div className="glass"><small>ACTIVE JOBS</small><strong>{orders.length}</strong></div>
-        <div className="glass"><small>CASH HELD</small><strong>{money(rider.cashHeld)}</strong></div>
+        <div className="glass"><small>{t("rider.jobs.activeJobs")}</small><strong>{orders.length}</strong></div>
+        <div className="glass"><small>{t("rider.jobs.cashHeld")}</small><strong>{localizedMoney(rider.cashHeld, locale, t)}</strong></div>
       </section>
       <section className="section-block">
-        <div className="section-heading"><div><span className="eyebrow">TODAY</span><h2>Active assignments</h2></div></div>
+        <div className="section-heading"><div><span className="eyebrow">{t("rider.jobs.today")}</span><h2>{t("rider.jobs.activeAssignments")}</h2></div></div>
         <div className="delivery-list">
-          {orders.length === 0 && <MobilePlaceholder icon="box" title="No active assignments" />}
+          {orders.length === 0 && <MobilePlaceholder icon="box" title={t("rider.jobs.noActive")} />}
           {pagedOrders.visibleItems.map((order) => (
             <button className="delivery-list-card rider-job glass" key={order.id} onClick={() => onOpen(order.id)} type="button">
               <div className="card-row">
@@ -837,16 +1043,16 @@ function RiderJobs({ gpsTracking, onOpen, orders, rider }) {
               </div>
               <AddressBlock from={order.pickup} to={order.destination} />
               <div className="job-meta">
-                <span><Icon name="wallet" size={14} /> Delivery fee {formatDeliveryFeeLabel(order)}</span>
+                <span><Icon name="wallet" size={14} /> {t("rider.jobs.deliveryFee", { fee: localizedDeliveryFeeLabel(order, locale, t) })}</span>
                 <span><Icon name="clock" size={14} /> {order.updatedAt}</span>
               </div>
-              <span className="btn primary full">View next action <Icon name="arrowRight" size={16} /></span>
+              <span className="btn primary full">{t("rider.jobs.viewNext")} <Icon name="arrowRight" size={16} /></span>
             </button>
           ))}
         </div>
         <InfiniteListFooter
           hasMore={pagedOrders.hasMore}
-          label="Load more jobs"
+          label={t("rider.jobs.loadMore")}
           onLoadMore={pagedOrders.loadMore}
           showing={pagedOrders.showing}
           total={pagedOrders.total}
@@ -857,6 +1063,7 @@ function RiderJobs({ gpsTracking, onOpen, orders, rider }) {
 }
 
 function RiderHistory({ onOpen, orders }) {
+  const { locale, t } = useI18n();
   const [filter, setFilter] = useStoredState("flowdrop.rider.historyFilter", "all");
   const filteredOrders = filter === "all" ? orders : orders.filter((order) => order.status === filter);
   const completedCount = orders.filter((order) => order.status === "completed").length;
@@ -868,25 +1075,25 @@ function RiderHistory({ onOpen, orders }) {
 
   return (
     <section className="page-section">
-      <p className="eyebrow">PAST ASSIGNMENTS</p>
-      <h1>Job history</h1>
+      <p className="eyebrow">{t("rider.history.pastAssignments")}</p>
+      <h1>{t("rider.history.title")}</h1>
       <section className="mini-metrics history-metrics">
-        <div className="glass"><small>TOTAL JOBS</small><strong>{orders.length}</strong></div>
-        <div className="glass"><small>COMPLETED</small><strong>{completedCount}</strong></div>
-        <div className="glass"><small>DELIVERY FEES</small><strong>{money(deliveryFeesTotal)}</strong></div>
+        <div className="glass"><small>{t("rider.history.totalJobs")}</small><strong>{orders.length}</strong></div>
+        <div className="glass"><small>{t("rider.history.completed")}</small><strong>{completedCount}</strong></div>
+        <div className="glass"><small>{t("rider.history.deliveryFees")}</small><strong>{localizedMoney(deliveryFeesTotal, locale, t)}</strong></div>
       </section>
       <div className="filter-pills">
         {[
-          ["all", "All"],
-          ["completed", "Completed"],
-          ["failed", "Failed"],
-          ["cancelled", "Cancelled"],
+          ["all", t("rider.history.all")],
+          ["completed", t("rider.history.completed")],
+          ["failed", t("rider.history.failed")],
+          ["cancelled", t("rider.history.cancelled")],
         ].map(([value, label]) => (
           <button className={filter === value ? "active" : ""} key={value} onClick={() => setFilter(value)} type="button">{label}</button>
         ))}
       </div>
       <div className="delivery-list">
-        {filteredOrders.length === 0 && <MobilePlaceholder icon="clock" title="No matching history" />}
+        {filteredOrders.length === 0 && <MobilePlaceholder icon="clock" title={t("rider.history.noMatching")} />}
         {pagedOrders.visibleItems.map((order) => (
           <button className="delivery-list-card rider-job glass" key={order.id} onClick={() => onOpen(order.id)} type="button">
             <div className="card-row">
@@ -898,16 +1105,16 @@ function RiderHistory({ onOpen, orders }) {
             </div>
             <AddressBlock from={order.pickup} to={order.destination} />
             <div className="job-meta">
-              <span><Icon name="wallet" size={14} /> Delivery fee {formatDeliveryFeeLabel(order)}</span>
+              <span><Icon name="wallet" size={14} /> {t("rider.jobs.deliveryFee", { fee: localizedDeliveryFeeLabel(order, locale, t) })}</span>
               <span><Icon name="clock" size={14} /> {order.updatedAt}</span>
             </div>
-            <span className="history-detail-link">View delivery details <Icon name="chevronRight" size={15} /></span>
+            <span className="history-detail-link">{t("rider.history.viewDetails")} <Icon name="chevronRight" size={15} /></span>
           </button>
         ))}
       </div>
       <InfiniteListFooter
         hasMore={pagedOrders.hasMore}
-        label="Load more history"
+        label={t("rider.history.loadMore")}
         onLoadMore={pagedOrders.loadMore}
         showing={pagedOrders.showing}
         total={pagedOrders.total}
@@ -917,6 +1124,7 @@ function RiderHistory({ onOpen, orders }) {
 }
 
 function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, onTransferred, order, onBack, onProgress, searchTransferCandidates }) {
+  const { locale, t } = useI18n();
   const [completing, setCompleting] = useState(false);
   const [feeInput, setFeeInput] = useState("");
   const [pickupOpen, setPickupOpen] = useState(false);
@@ -946,7 +1154,7 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
     error?.payload?.message ||
     Object.values(error?.payload?.errors || {})?.[0]?.[0] ||
     error?.message ||
-    "Could not update this delivery.";
+    t("rider.detail.updateError");
 
   const handleAction = async () => {
     if (!action) {
@@ -1031,63 +1239,63 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
 
   return (
     <section className="page-section rider-detail">
-      <button className="back-btn" onClick={onBack} type="button"><Icon name="chevronLeft" size={17} /> {history ? "Job history" : "Active assignments"}</button>
+      <button className="back-btn" onClick={onBack} type="button"><Icon name="chevronLeft" size={17} /> {t(history ? "rider.history.title" : "rider.jobs.activeAssignments")}</button>
       <div className="card-row">
-        <div><p className="eyebrow">{history ? "DELIVERY RECORD" : "ACTIVE ASSIGNMENT"}</p><h1>{order.id}</h1></div>
+        <div><p className="eyebrow">{t(history ? "rider.detail.deliveryRecord" : "rider.detail.activeAssignment")}</p><h1>{order.id}</h1></div>
         <div className="order-badge-group">
           <ImportantOrderBadge important={order.important} />
           <StatusBadge status={order.status} />
         </div>
       </div>
       <section className="stop-card glass">
-        <div className="stop-heading"><span className="route-marker pickup" /><p className="eyebrow">PICKUP</p></div>
+        <div className="stop-heading"><span className="route-marker pickup" /><p className="eyebrow">{t("rider.detail.pickup")}</p></div>
         <h3>{order.pickupContact}</h3><p>{order.pickup}</p>
         <div className="action-grid">
-          <a className="btn secondary" href={pickupPhoneHref || undefined}><Icon name="phone" size={15} /> Call</a>
-          <a className="btn primary" href={pickupMapHref} rel="noreferrer" target="_blank"><Icon name="navigation" size={15} /> Navigate</a>
+          <a className="btn secondary" href={pickupPhoneHref || undefined}><Icon name="phone" size={15} /> {t("rider.detail.call")}</a>
+          <a className="btn primary" href={pickupMapHref} rel="noreferrer" target="_blank"><Icon name="navigation" size={15} /> {t("rider.detail.navigate")}</a>
         </div>
       </section>
       <section className="stop-card glass">
-        <div className="stop-heading"><span className="route-marker destination" /><p className="eyebrow">DELIVERY</p></div>
+        <div className="stop-heading"><span className="route-marker destination" /><p className="eyebrow">{t("rider.detail.delivery")}</p></div>
         <h3>{order.receiver}</h3><p>{order.destination}</p>
         <div className="action-grid">
-          <a className="btn secondary" href={receiverPhoneHref || undefined}><Icon name="phone" size={15} /> Call</a>
-          <a className="btn primary" href={deliveryMapHref} rel="noreferrer" target="_blank"><Icon name="navigation" size={15} /> Navigate</a>
+          <a className="btn secondary" href={receiverPhoneHref || undefined}><Icon name="phone" size={15} /> {t("rider.detail.call")}</a>
+          <a className="btn primary" href={deliveryMapHref} rel="noreferrer" target="_blank"><Icon name="navigation" size={15} /> {t("rider.detail.navigate")}</a>
         </div>
       </section>
       <section className="order-summary glass">
-        <div><small>PRODUCT</small><strong>{order.product}</strong></div>
-        <div><small>DELIVERY FEE</small><strong>{formatDeliveryFeeLabel(order)}</strong></div>
-        <div><small>PRODUCT COD</small><strong>{order.codEnabled ? (Number(order.cod) > 0 ? `On - ${money(order.cod)}` : "On") : "Off"}</strong></div>
-        {history && <div><small>LAST UPDATED</small><strong>{order.updatedAt}</strong></div>}
+        <div><small>{t("rider.detail.product")}</small><strong>{order.product}</strong></div>
+        <div><small>{t("rider.detail.deliveryFee")}</small><strong>{localizedDeliveryFeeLabel(order, locale, t)}</strong></div>
+        <div><small>{t("rider.detail.productCod")}</small><strong>{order.codEnabled ? (Number(order.cod) > 0 ? `${t("common.on")} - ${localizedMoney(order.cod, locale, t)}` : t("common.on")) : t("common.off")}</strong></div>
+        {history && <div><small>{t("rider.detail.lastUpdated")}</small><strong>{order.updatedAt}</strong></div>}
         {order.codEnabled && (
           <p className="cod-warning-note">
             <Icon name="wallet" size={15} />
-            Cash on delivery: collect product payment from receiver.
+            {t("rider.detail.codWarning")}
           </p>
         )}
-        {order.fragile && <p className="warning-note">Fragile item - Handle with care</p>}
+        {order.fragile && <p className="warning-note">{t("rider.detail.fragileWarning")}</p>}
       </section>
       {!history && isCompleteStep && (
         <section className="cash-note glass">
           <span><Icon name="wallet" size={18} /></span>
           <div>
-            <strong>Collect delivery fee in cash</strong>
-            <small>Enter the final amount when you complete this order.</small>
+            <strong>{t("rider.detail.collectFee")}</strong>
+            <small>{t("rider.detail.collectFeeHelp")}</small>
           </div>
         </section>
       )}
       {canTransfer && (
         <button className="btn secondary full transfer-order-trigger" onClick={() => setTransferOpen(true)} type="button">
-          <Icon name="bike" size={16} /> Transfer order to another rider
+          <Icon name="bike" size={16} /> {t("rider.detail.transferOrder")}
         </button>
       )}
       {actionError && <p className="auth-error request-error">{actionError}</p>}
       {!history && (
         <div className="sticky-actions glass">
-          <button className="btn secondary" disabled={!canReportIssue || progressing} onClick={() => setIssueOpen(true)} type="button"><Icon name="more" size={16} /> Issue</button>
+          <button className="btn secondary" disabled={!canReportIssue || progressing} onClick={() => setIssueOpen(true)} type="button"><Icon name="more" size={16} /> {t("rider.detail.issue")}</button>
           <button className="btn primary grow" disabled={!action || progressing} onClick={handleAction} type="button">
-            {progressing ? "Saving..." : action ? action[0] : "Workflow complete"} <Icon name="arrowRight" size={16} />
+            {progressing ? t("common.saving") : action ? localizedRiderAction(action[1], t) : t("rider.detail.workflowComplete")} <Icon name="arrowRight" size={16} />
           </button>
         </div>
       )}
@@ -1096,23 +1304,23 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
           <form className="operation-modal glass rider-complete-modal rider-pickup-modal" onSubmit={confirmPickup}>
             <div className="drawer-header">
               <div>
-                <p className="eyebrow">PICK UP</p>
-                <h2>Destination and COD</h2>
+                <p className="eyebrow">{t("rider.detail.pickupEyebrow")}</p>
+                <h2>{t("rider.detail.destinationAndCod")}</h2>
               </div>
-              <button className="icon-btn" onClick={() => setPickupOpen(false)} type="button"><Icon name="close" /></button>
+              <button aria-label={t("common.close")} className="icon-btn" onClick={() => setPickupOpen(false)} type="button"><Icon name="close" /></button>
             </div>
-            <p className="muted">Confirm destination details and product payment before pickup.</p>
+            <p className="muted">{t("rider.detail.pickupConfirmHelp")}</p>
             {actionError && <p className="auth-error">{actionError}</p>}
             <div className="rider-pickup-fields">
               <label className="form-field">
-                <span>Destination name</span>
+                <span>{t("rider.detail.destinationName")}</span>
                 <input
                   onChange={(event) => setPickupForm((current) => ({ ...current, receiver: event.target.value }))}
                   value={pickupForm.receiver}
                 />
               </label>
               <label className="form-field">
-                <span>Destination phone</span>
+                <span>{t("rider.detail.destinationPhone")}</span>
                 <input
                   inputMode="tel"
                   onChange={(event) => setPickupForm((current) => ({ ...current, receiverPhone: event.target.value }))}
@@ -1121,7 +1329,7 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
                 />
               </label>
               <label className="form-field">
-                <span>Destination address</span>
+                <span>{t("rider.detail.destinationAddress")}</span>
                 <input
                   onChange={(event) => setPickupForm((current) => ({ ...current, destination: event.target.value }))}
                   required
@@ -1129,7 +1337,7 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
                 />
               </label>
               <label className="switch-row glass">
-                <span><strong>Product COD</strong><small>Collect product payment from receiver</small></span>
+                <span><strong>{t("rider.detail.productCod")}</strong><small>{t("rider.detail.codCollectHelp")}</small></span>
                 <input
                   checked={pickupForm.codEnabled}
                   onChange={(event) => setPickupForm((current) => ({ ...current, codEnabled: event.target.checked }))}
@@ -1139,7 +1347,7 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
               </label>
               {pickupForm.codEnabled && (
                 <label className="form-field">
-                  <span>COD amount (MMK)</span>
+                  <span>{t("rider.detail.codAmountMmk")}</span>
                   <input
                     inputMode="numeric"
                     min="0"
@@ -1152,9 +1360,9 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
               )}
             </div>
             <div className="modal-actions">
-              <button className="btn secondary" onClick={() => setPickupOpen(false)} type="button">Cancel</button>
+              <button className="btn secondary" onClick={() => setPickupOpen(false)} type="button">{t("action.cancel")}</button>
               <button className="btn primary grow" disabled={submitting} type="submit">
-                {submitting ? "Saving..." : "Pick up"} <Icon name="check" size={16} />
+                {submitting ? t("common.saving") : t("rider.workflow.pickUp")} <Icon name="check" size={16} />
               </button>
             </div>
           </form>
@@ -1174,27 +1382,27 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
           <form className="operation-modal glass rider-complete-modal" onSubmit={confirmComplete}>
             <div className="drawer-header">
               <div>
-                <p className="eyebrow">COMPLETE DELIVERY</p>
-                <h2>Final delivery fee</h2>
+                <p className="eyebrow">{t("rider.detail.completeDelivery")}</p>
+                <h2>{t("rider.detail.finalFee")}</h2>
               </div>
-              <button className="icon-btn" onClick={() => setCompleting(false)} type="button"><Icon name="close" /></button>
+              <button aria-label={t("common.close")} className="icon-btn" onClick={() => setCompleting(false)} type="button"><Icon name="close" /></button>
             </div>
-            <p className="muted">Enter the cash amount collected from the client for this delivery.</p>
+            <p className="muted">{t("rider.detail.completeHelp")}</p>
             <div className={`complete-cod-summary ${order.codEnabled ? "active" : ""}`}>
               <span><Icon name="wallet" size={16} /></span>
               <div>
-                <small>Product COD</small>
-                <strong>{order.codEnabled ? "On" : "Off"}</strong>
+                <small>{t("rider.detail.productCod")}</small>
+                <strong>{t(order.codEnabled ? "common.on" : "common.off")}</strong>
               </div>
               {order.codEnabled && (
                 <div>
-                  <small>COD amount</small>
-                  <strong>{money(order.cod)}</strong>
+                  <small>{t("rider.detail.codAmount")}</small>
+                  <strong>{localizedMoney(order.cod, locale, t)}</strong>
                 </div>
               )}
             </div>
             {actionError && <p className="auth-error">{actionError}</p>}
-            <label className="field-label">Delivery fee (MMK)</label>
+            <label className="field-label">{t("rider.detail.deliveryFeeMmk")}</label>
             <div className="fee-amount-input">
               <Icon name="wallet" size={18} />
               <input
@@ -1208,12 +1416,12 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
                 type="number"
                 value={feeInput}
               />
-              <span>MMK</span>
+              <span>{t("common.currency")}</span>
             </div>
             <div className="modal-actions">
-              <button className="btn secondary" onClick={() => setCompleting(false)} type="button">Cancel</button>
+              <button className="btn secondary" onClick={() => setCompleting(false)} type="button">{t("action.cancel")}</button>
               <button className="btn primary grow" disabled={submitting} type="submit">
-                {submitting ? "Saving..." : "Complete order"} <Icon name="check" size={16} />
+                {submitting ? t("common.saving") : t("rider.detail.completeOrder")} <Icon name="check" size={16} />
               </button>
             </div>
           </form>
@@ -1224,21 +1432,21 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
           <form className="operation-modal glass rider-complete-modal" onSubmit={(event) => event.preventDefault()}>
             <div className="drawer-header">
               <div>
-                <p className="eyebrow">DELIVERY ISSUE</p>
-                <h2>Report problem</h2>
+                <p className="eyebrow">{t("rider.detail.deliveryIssue")}</p>
+                <h2>{t("rider.detail.reportProblem")}</h2>
               </div>
-              <button className="icon-btn" onClick={() => setIssueOpen(false)} type="button"><Icon name="close" /></button>
+              <button aria-label={t("common.close")} className="icon-btn" onClick={() => setIssueOpen(false)} type="button"><Icon name="close" /></button>
             </div>
-            <p className="muted">Use this when the delivery cannot continue. The order will move to history.</p>
+            <p className="muted">{t("rider.detail.issueHelp")}</p>
             {actionError && <p className="auth-error">{actionError}</p>}
             <label className="form-field">
-              <span>Issue note</span>
-              <input onChange={(event) => setIssueNote(event.target.value)} placeholder="Receiver unavailable, package problem..." value={issueNote} />
+              <span>{t("rider.detail.issueNote")}</span>
+              <input onChange={(event) => setIssueNote(event.target.value)} placeholder={t("rider.detail.issuePlaceholder")} value={issueNote} />
             </label>
             <div className="modal-actions">
-              <button className="btn secondary" disabled={submitting} onClick={() => setIssueOpen(false)} type="button">Cancel</button>
-              <button className="btn danger" disabled={submitting} onClick={() => reportIssue("failed")} type="button">Mark failed</button>
-              <button className="btn primary" disabled={submitting} onClick={() => reportIssue("cancelled")} type="button">Cancel job</button>
+              <button className="btn secondary" disabled={submitting} onClick={() => setIssueOpen(false)} type="button">{t("action.cancel")}</button>
+              <button className="btn danger" disabled={submitting} onClick={() => reportIssue("failed")} type="button">{t("rider.detail.markFailed")}</button>
+              <button className="btn primary" disabled={submitting} onClick={() => reportIssue("cancelled")} type="button">{t("rider.detail.cancelJob")}</button>
             </div>
           </form>
         </div>
@@ -1248,6 +1456,7 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
 }
 
 function RiderTransferModal({ close, onTransfer, onTransferred, order, searchCandidates }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [riders, setRiders] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -1264,7 +1473,7 @@ function RiderTransferModal({ close, onTransfer, onTransferred, order, searchCan
     transferError?.payload?.message ||
     Object.values(transferError?.payload?.errors || {})?.[0]?.[0] ||
     transferError?.message ||
-    "Could not transfer this order.";
+    t("rider.transfer.error");
 
   useEffect(() => {
     let cancelled = false;
@@ -1345,12 +1554,12 @@ function RiderTransferModal({ close, onTransfer, onTransferred, order, searchCan
       <form className="operation-modal glass rider-transfer-modal" onSubmit={confirmTransfer}>
         <div className="drawer-header">
           <div>
-            <p className="eyebrow">TRANSFER {order.id}</p>
-            <h2>Select another rider</h2>
+            <p className="eyebrow">{t("rider.transfer.title", { id: order.id })}</p>
+            <h2>{t("rider.transfer.selectAnother")}</h2>
           </div>
-          <button className="icon-btn" disabled={submitting} onClick={close} type="button"><Icon name="close" /></button>
+          <button aria-label={t("common.close")} className="icon-btn" disabled={submitting} onClick={close} type="button"><Icon name="close" /></button>
         </div>
-        <p className="muted transfer-explainer">The order keeps its current status. Confirm the physical handoff with the selected rider.</p>
+        <p className="muted transfer-explainer">{t("rider.transfer.explainer")}</p>
         <label className="search-box rider-transfer-search">
           <Icon name="search" size={16} />
           <input
@@ -1359,22 +1568,22 @@ function RiderTransferModal({ close, onTransfer, onTransferred, order, searchCan
               setQuery(event.target.value);
               setSelected(null);
             }}
-            placeholder="Search name, rider ID, phone, or area"
+            placeholder={t("rider.transfer.searchPlaceholder")}
             value={query}
           />
           {query && (
-            <button className="icon-btn small" onClick={() => setQuery("")} title="Clear search" type="button">
+            <button aria-label={t("rider.transfer.clearSearch")} className="icon-btn small" onClick={() => setQuery("")} title={t("rider.transfer.clearSearch")} type="button">
               <Icon name="close" size={14} />
             </button>
           )}
         </label>
-        <div className="rider-transfer-list" role="radiogroup" aria-label="Transfer rider">
-          {loading && <p className="muted rider-transfer-status">Finding riders...</p>}
+        <div className="rider-transfer-list" role="radiogroup" aria-label={t("rider.transfer.radiogroup")}>
+          {loading && <p className="muted rider-transfer-status">{t("rider.transfer.finding")}</p>}
           {!loading && riders.length === 0 && !error && (
             <div className="rider-transfer-empty">
               <Icon name="search" size={22} />
-              <strong>No riders found</strong>
-              <small>Try a different name, rider ID, phone, or area.</small>
+              <strong>{t("rider.transfer.noRiders")}</strong>
+              <small>{t("rider.transfer.noRidersHelp")}</small>
             </div>
           )}
           {!loading && riders.map((rider) => (
@@ -1389,7 +1598,7 @@ function RiderTransferModal({ close, onTransfer, onTransferred, order, searchCan
               <span className="avatar">{rider.initials}</span>
               <span className="rider-transfer-copy">
                 <strong>{rider.name} <small>{rider.id}</small></strong>
-                <small>{rider.area} · {rider.activeOrders} active order{rider.activeOrders === 1 ? "" : "s"}</small>
+                <small>{rider.area} · {t(rider.activeOrders === 1 ? "rider.transfer.activeOrder" : "rider.transfer.activeOrders", { count: rider.activeOrders })}</small>
               </span>
               <StatusBadge status={rider.status} />
               <span className="rider-transfer-check"><Icon name="check" size={14} /></span>
@@ -1397,25 +1606,25 @@ function RiderTransferModal({ close, onTransfer, onTransferred, order, searchCan
           ))}
           {!loading && hasMore && (
             <button className="btn secondary full rider-transfer-more" disabled={loadingMore} onClick={loadMore} type="button">
-              {loadingMore ? "Loading..." : `Show more riders (${riders.length} of ${total})`}
+              {loadingMore ? t("rider.transfer.loading") : t("rider.transfer.showMore", { showing: riders.length, total })}
             </button>
           )}
         </div>
         <label className="form-field rider-transfer-note">
-          <span>Handoff note (optional)</span>
+          <span>{t("rider.transfer.handoffNote")}</span>
           <textarea
             maxLength={500}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Meeting point or important handoff details"
+            placeholder={t("rider.transfer.handoffPlaceholder")}
             rows={2}
             value={note}
           />
         </label>
         {error && <p className="auth-error rider-transfer-error">{error}</p>}
         <div className="modal-actions">
-          <button className="btn secondary" disabled={submitting} onClick={close} type="button">Cancel</button>
+          <button className="btn secondary" disabled={submitting} onClick={close} type="button">{t("action.cancel")}</button>
           <button className="btn primary grow" disabled={!selected || submitting} type="submit">
-            {submitting ? "Transferring..." : selected ? `Transfer to ${selected.name}` : "Select a rider"} <Icon name="arrowRight" size={16} />
+            {submitting ? t("rider.transfer.transferring") : selected ? t("rider.transfer.to", { name: selected.name }) : t("rider.transfer.select")} <Icon name="arrowRight" size={16} />
           </button>
         </div>
       </form>
@@ -1424,10 +1633,11 @@ function RiderTransferModal({ close, onTransfer, onTransferred, order, searchCan
 }
 
 function GpsStatus({ activeOrders, gpsTracking, mapTileUrl, rider }) {
+  const { locale, t } = useI18n();
   const position = gpsTracking.lastPosition;
   const queuedLabel = gpsTracking.queuedCount > 0
-    ? `${gpsTracking.queuedCount} location update${gpsTracking.queuedCount === 1 ? "" : "s"} waiting to sync`
-    : "No queued GPS updates";
+    ? t(gpsTracking.queuedCount === 1 ? "rider.gps.queuedCount" : "rider.gps.queuedCountPlural", { count: gpsTracking.queuedCount })
+    : t("rider.gps.queuedNone");
   const trackingStatus = gpsTracking.trackingState === "active"
     ? "available"
     : gpsTracking.trackingState === "warning"
@@ -1438,18 +1648,18 @@ function GpsStatus({ activeOrders, gpsTracking, mapTileUrl, rider }) {
 
   return (
     <section className="page-section">
-      <p className="eyebrow">TRACKING STATUS</p><h1>GPS location</h1>
+      <p className="eyebrow">{t("rider.gps.trackingStatus")}</p><h1>{t("rider.gps.title")}</h1>
       <div className={`gps-visual glass ${gpsTracking.dutyActive ? "active" : ""}`}>
         <span><Icon name="location" size={28} /></span>
-        <h2>{gpsTracking.dutyActive ? "Active duty tracking" : "GPS tracking is off"}</h2>
-        <p>{gpsTracking.dutyActive ? "Your working-hours location is shared with office operations." : "Tap Start active when you are ready to receive assignments."}</p>
+        <h2>{t(gpsTracking.dutyActive ? "rider.gps.activeDutyTitle" : "rider.gps.inactiveTitle")}</h2>
+        <p>{t(gpsTracking.dutyActive ? "rider.gps.activeDutyHelp" : "rider.gps.inactiveHelp")}</p>
       </div>
       {gpsTracking.dutyActive && <RiderGpsMap mapTileUrl={mapTileUrl} position={position} />}
       <div className="privacy-note glass">
         <span><Icon name="lock" size={16} /></span>
         <p>
-          <strong>{gpsTracking.dutyActive ? "Location sharing is on" : "Location sharing is off"}</strong>
-          <small>Office can see your live position only while you are active. Clients see only their assigned rider after pickup. Stop active turns rider location sharing off.</small>
+          <strong>{t(gpsTracking.dutyActive ? "rider.gps.sharingOn" : "rider.gps.sharingOff")}</strong>
+          <small>{t("rider.gps.privacyHelp")}</small>
         </p>
       </div>
       {gpsTracking.message && (
@@ -1457,28 +1667,29 @@ function GpsStatus({ activeOrders, gpsTracking, mapTileUrl, rider }) {
       )}
       <div className="action-grid gps-actions">
         <button className="btn primary" disabled={gpsTracking.dutyActive || gpsTracking.trackingState === "starting"} onClick={gpsTracking.startDuty} type="button">
-          <Icon name="navigation" size={15} /> Start active
+          <Icon name="navigation" size={15} /> {t("rider.gps.start")}
         </button>
         <button className="btn secondary" disabled={!gpsTracking.dutyActive} onClick={gpsTracking.stopDuty} type="button">
-          <Icon name="close" size={15} /> Stop active
+          <Icon name="close" size={15} /> {t("rider.gps.stop")}
         </button>
       </div>
       <div className="compact-list glass">
-        <div className="compact-row"><span className="row-icon"><Icon name="bike" size={16} /></span><span className="row-content"><strong>Rider status</strong><small>{rider.status.replaceAll("_", " ")}</small></span><StatusBadge status={rider.status} /></div>
-        <div className="compact-row"><span className="row-icon"><Icon name="location" size={16} /></span><span className="row-content"><strong>Location permission</strong><small>{gpsTracking.permission === "unknown" ? "Waiting for browser permission" : gpsTracking.permission}</small></span><StatusBadge status={trackingStatus} /></div>
-        <div className="compact-row"><span className="row-icon"><Icon name="bell" size={16} /></span><span className="row-content"><strong>PWA GPS notification</strong><small>{gpsTracking.pwaInstalled ? "Available in this installed app" : "Open the installed rider app to show status notification"}</small></span><StatusBadge status={gpsTracking.pwaInstalled ? "available" : "pending"} /></div>
-        <div className="compact-row"><span className="row-icon"><Icon name="clock" size={16} /></span><span className="row-content"><strong>Adaptive update frequency</strong><small>15s while moving, 45-60s when stationary</small></span>{gpsTracking.sending && <small>Sending...</small>}</div>
-        <div className="compact-row"><span className="row-icon"><Icon name="upload" size={16} /></span><span className="row-content"><strong>Offline queue</strong><small>{queuedLabel}</small></span>{gpsTracking.flushing && <small>Syncing...</small>}</div>
-        <div className="compact-row"><span className="row-icon"><Icon name="box" size={16} /></span><span className="row-content"><strong>Active assignments</strong><small>{activeOrders.length} current job{activeOrders.length === 1 ? "" : "s"}</small></span></div>
-        <div className="compact-row"><span className="row-icon"><Icon name="mapPin" size={16} /></span><span className="row-content"><strong>Current position</strong><small>{position ? `${position.latitude.toFixed(5)}, ${position.longitude.toFixed(5)}` : "No GPS point sent yet"}</small></span></div>
-        <div className="compact-row"><span className="row-icon"><Icon name="filter" size={16} /></span><span className="row-content"><strong>Accuracy</strong><small>{position?.accuracy ? `${Math.round(position.accuracy)} meters` : "Unknown"}</small></span></div>
-        <div className="compact-row"><span className="row-icon"><Icon name="clock" size={16} /></span><span className="row-content"><strong>Last sent</strong><small>{gpsTracking.lastSentAt ? new Date(gpsTracking.lastSentAt).toLocaleString() : "Not sent yet"}</small></span></div>
+        <div className="compact-row"><span className="row-icon"><Icon name="bike" size={16} /></span><span className="row-content"><strong>{t("rider.status.rider")}</strong><small>{localizedStatusLabel(rider.status, t)}</small></span><StatusBadge status={rider.status} /></div>
+        <div className="compact-row"><span className="row-icon"><Icon name="location" size={16} /></span><span className="row-content"><strong>{t("rider.gps.locationPermission")}</strong><small>{t(gpsTracking.permission === "granted" ? "rider.gps.granted" : gpsTracking.permission === "denied" ? "rider.gps.denied" : gpsTracking.permission === "prompt" ? "rider.gps.permissionPrompt" : "rider.gps.permissionUnknown")}</small></span><StatusBadge status={trackingStatus} /></div>
+        <div className="compact-row"><span className="row-icon"><Icon name="bell" size={16} /></span><span className="row-content"><strong>{t("rider.gps.notificationTitle")}</strong><small>{t(gpsTracking.pwaInstalled ? "rider.gps.notificationAvailable" : "rider.gps.notificationOpenApp")}</small></span><StatusBadge status={gpsTracking.pwaInstalled ? "available" : "pending"} /></div>
+        <div className="compact-row"><span className="row-icon"><Icon name="clock" size={16} /></span><span className="row-content"><strong>{t("rider.gps.adaptiveFrequency")}</strong><small>{t("rider.gps.frequencyHelp")}</small></span>{gpsTracking.sending && <small>{t("rider.gps.sending")}</small>}</div>
+        <div className="compact-row"><span className="row-icon"><Icon name="upload" size={16} /></span><span className="row-content"><strong>{t("rider.gps.offlineQueue")}</strong><small>{queuedLabel}</small></span>{gpsTracking.flushing && <small>{t("rider.gps.syncing")}</small>}</div>
+        <div className="compact-row"><span className="row-icon"><Icon name="box" size={16} /></span><span className="row-content"><strong>{t("rider.gps.activeAssignments")}</strong><small>{t(activeOrders.length === 1 ? "rider.gps.assignmentCount" : "rider.gps.assignmentCountPlural", { count: activeOrders.length })}</small></span></div>
+        <div className="compact-row"><span className="row-icon"><Icon name="mapPin" size={16} /></span><span className="row-content"><strong>{t("rider.gps.currentPosition")}</strong><small>{position ? `${position.latitude.toFixed(5)}, ${position.longitude.toFixed(5)}` : t("rider.gps.noPoint")}</small></span></div>
+        <div className="compact-row"><span className="row-icon"><Icon name="filter" size={16} /></span><span className="row-content"><strong>{t("rider.gps.accuracy")}</strong><small>{position?.accuracy ? t("rider.gps.accuracyMeters", { count: Math.round(position.accuracy) }) : t("rider.gps.unknown")}</small></span></div>
+        <div className="compact-row"><span className="row-icon"><Icon name="clock" size={16} /></span><span className="row-content"><strong>{t("rider.gps.lastSent")}</strong><small>{gpsTracking.lastSentAt ? new Date(gpsTracking.lastSentAt).toLocaleString(locale === "my" ? "my-MM" : "en-US") : t("rider.gps.notSent")}</small></span></div>
       </div>
     </section>
   );
 }
 
 function RiderGpsMap({ mapTileUrl, position }) {
+  const { t } = useI18n();
   const mapNodeRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
@@ -1541,8 +1752,8 @@ function RiderGpsMap({ mapTileUrl, position }) {
     return (
       <div className="rider-gps-map unavailable glass">
         <span><Icon name="mapPin" size={22} /></span>
-        <strong>Waiting for your GPS position</strong>
-        <small>Start active and allow location permission to show your current point on the map.</small>
+        <strong>{t("rider.gps.mapWaitingTitle")}</strong>
+        <small>{t("rider.gps.mapWaitingHelp")}</small>
       </div>
     );
   }
@@ -1553,8 +1764,8 @@ function RiderGpsMap({ mapTileUrl, position }) {
       <div className="rider-gps-map-status">
         <span><Icon name="navigation" size={15} /></span>
         <div>
-          <strong>Your live position</strong>
-          <small>{position.latitude.toFixed(5)}, {position.longitude.toFixed(5)}{position.accuracy ? ` - ${Math.round(position.accuracy)}m accuracy` : ""}</small>
+          <strong>{t("rider.gps.positionTitle")}</strong>
+          <small>{position.latitude.toFixed(5)}, {position.longitude.toFixed(5)}{position.accuracy ? ` - ${t("rider.gps.mapAccuracy", { count: Math.round(position.accuracy) })}` : ""}</small>
         </div>
       </div>
     </div>
