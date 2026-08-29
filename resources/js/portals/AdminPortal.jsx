@@ -949,10 +949,25 @@ function OrderTable({ onDelete, onEdit, orders, riders, selectOrder }) {
 
 function CurrentAddressBoard({ orders, selectOrder }) {
   const { t } = useI18n();
+  const [view, setView] = useState("pending");
+  const visibleOrders = view === "pending"
+    ? orders.filter((order) => !order.riderId)
+    : orders;
 
   return (
-    <div className="table-wrap">
-      <table>
+    <div className="current-operation-board">
+      <div className="current-operation-toolbar">
+        <div className="segmented current-operation-toggle" role="group" aria-label={t("office.orders.currentView")}>
+          <button aria-pressed={view === "pending"} className={view === "pending" ? "active" : ""} onClick={() => setView("pending")} type="button">
+            {t("status.pending")}
+          </button>
+          <button aria-pressed={view === "all"} className={view === "all" ? "active" : ""} onClick={() => setView("all")} type="button">
+            {t("office.action.showAll")}
+          </button>
+        </div>
+      </div>
+      <div className="table-wrap">
+        <table>
         <thead>
           <tr>
             <th>{t("office.field.order")}</th>
@@ -963,7 +978,7 @@ function CurrentAddressBoard({ orders, selectOrder }) {
           </tr>
         </thead>
         <tbody>
-          {orders.map((order) => {
+          {visibleOrders.map((order) => {
             const creator = formatOrderCreator(order, t);
             return (
             <tr key={order.id} onClick={() => selectOrder(order.id)}>
@@ -983,13 +998,14 @@ function CurrentAddressBoard({ orders, selectOrder }) {
             </tr>
             );
           })}
-          {orders.length === 0 && (
+          {visibleOrders.length === 0 && (
             <tr>
-              <td colSpan="5"><span className="muted">{t("office.orders.noActiveAddresses")}</span></td>
+              <td colSpan="5"><span className="muted">{t(view === "pending" ? "office.orders.noPendingOrders" : "office.orders.noActiveAddresses")}</span></td>
             </tr>
           )}
         </tbody>
-      </table>
+        </table>
+      </div>
     </div>
   );
 }

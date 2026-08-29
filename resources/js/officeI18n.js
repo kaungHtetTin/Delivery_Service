@@ -30,6 +30,7 @@ const phrases = [
     ["save", "Save", "သိမ်းမည်"],
     ["saveOrder", "Save order", "အော်ဒါ သိမ်းမည်"],
     ["saveRider", "Save rider", "Rider သိမ်းမည်"],
+    ["showAll", "Show all", "အားလုံးပြမည်"],
     ["viewAllOrders", "View all orders", "အော်ဒါအားလုံး ကြည့်မည်"],
     ["viewRiderDetail", "View rider detail", "Rider အသေးစိတ် ကြည့်မည်"],
     ["viewRiders", "View riders", "Rider များ ကြည့်မည်"],
@@ -241,8 +242,10 @@ const phrases = [
   ]),
   ...group("orders", [
     ["allOrders", "All delivery orders", "ပို့ဆောင်ရေးအော်ဒါအားလုံး"],
+    ["currentView", "Current operation order view", "လက်ရှိလုပ်ငန်းအော်ဒါ မြင်ကွင်း"],
     ["noActiveAddresses", "No active pickup or shipping addresses. Completed, failed, and cancelled orders are hidden here.", "လက်ရှိပစ္စည်းယူရန် သို့မဟုတ် ပို့ဆောင်ရန်လိပ်စာ မရှိပါ။ ပြီးဆုံး၊ မအောင်မြင်နှင့် ပယ်ဖျက်ထားသောအော်ဒါများကို ဤနေရာတွင် မပြပါ။"],
     ["noMatches", "No delivery orders match the current filters.", "လက်ရှိစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပို့ဆောင်ရေးအော်ဒါ မရှိပါ။"],
+    ["noPendingOrders", "No unassigned orders are waiting for a rider.", "Rider တာဝန်မပေးရသေးသော အော်ဒါ မရှိပါ။"],
     ["searchPlaceholder", "Search order, creator, phone, receiver...", "အော်ဒါ၊ ဖန်တီးသူ၊ ဖုန်း၊ လက်ခံသူ ရှာမည်..."],
   ]),
   ...group("riders", [
