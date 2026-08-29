@@ -722,6 +722,7 @@ td strong, td small { display: block; } td small { margin-top: 3px; }
 .crud-grid .span-2 { grid-column: span 2; }
 .crud-grid .switch-row { margin-bottom: 13px; }
 .order-record-pickers { display: grid; gap: 8px; margin-bottom: 4px; }
+.order-rider-picker { margin-bottom: 13px; }
 .order-record-pickers > .muted { margin: 0; font-size: 11px; line-height: 1.45; }
 .record-picker-stack { display: grid; gap: 10px; }
 .record-picker { display: grid; gap: 6px; }

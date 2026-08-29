@@ -438,6 +438,8 @@ const phrases = [
     ["noRiderAssigned", "No rider assigned yet.", "Rider တာဝန်မပေးရသေးပါ။"],
     ["pickupRequirement", "Enter at least one: pickup contact or pickup address.", "ပစ္စည်းယူရာ ဆက်သွယ်ရန် သို့မဟုတ် လိပ်စာ အနည်းဆုံးတစ်ခု ဖြည့်ပါ။"],
     ["productCodHelp", "Rider collects product payment separately", "Rider က ပစ္စည်းဖိုးကို သီးခြားကောက်ခံမည်"],
+    ["riderOptionalHelp", "Assign an available rider now, or leave this empty for the pending queue.", "ယခု အားလပ်သော Rider ကို တာဝန်ပေးနိုင်သည်၊ သို့မဟုတ် စောင့်ဆိုင်းစာရင်းအတွက် မရွေးဘဲထားနိုင်သည်။"],
+    ["riderSearchHint", "Type a rider name, phone, area, or code to search.", "Rider အမည်၊ ဖုန်း၊ ဧရိယာ သို့မဟုတ် ကုဒ်ဖြင့် ရှာပါ။"],
     ["riderSetsFee", "Rider sets final fee", "နောက်ဆုံးပို့ဆောင်ခကို Rider သတ်မှတ်မည်"],
   ]),
   ...group("paymentMethod", [

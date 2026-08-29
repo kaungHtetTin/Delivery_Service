@@ -698,9 +698,19 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
   };
 
   const saveOrder = async (order) => {
-    const savedOrder = order._apiId
+    let savedOrder = order._apiId
       ? await updateDeliveryOrder(order)
       : await createDeliveryOrder(order);
+
+    if (!order._apiId && order.riderId) {
+      const selectedRider = riders.find((rider) => rider.id === order.riderId);
+
+      if (selectedRider?._apiId) {
+        savedOrder = await assignDeliveryOrder(savedOrder, selectedRider);
+        setRiders(await fetchRiders());
+        setNotifications(await fetchNotifications());
+      }
+    }
 
     setOrders((current) => [
       savedOrder,

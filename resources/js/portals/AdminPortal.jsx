@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import { formatSettingValue, settingValueForInput } from "../api";
 import { activeStatuses, currentMonthDateRange, formatDeliveryFeeLabel, money, useStoredState } from "../utils";
 import { AddressBlock, CreatorSourceBadge, DayNightToggle, formatOrderCreator, Logo, NotificationList, SocketStatusBadge, StatusBadge } from "../components/shared";
+import { SearchableRecordPicker } from "../components/SearchableRecordPicker";
 import { LocaleSwitcher, useI18n } from "../i18n";
 import { AdminReports } from "./admin/AdminReports";
 
@@ -350,15 +351,6 @@ export function AdminPortal({
               </section>
               <section className="admin-grid">
                 <div className="panel wide glass">
-                  <PanelHeading
-                    title={t("office.dashboard.currentAddresses")}
-                    eyebrow={t("office.eyebrow.activePickupShipping")}
-                    action={hasMoreDashboardOrders ? t("office.action.more") : undefined}
-                    onAction={() => setPage("orders")}
-                  />
-                  <CurrentAddressBoard orders={dashboardOrders} pendingOnly selectOrder={setSelectedOrderId} />
-                </div>
-                <div className="panel wide glass">
                   <PanelHeading title={t("office.dashboard.liveQueue")} eyebrow={t("office.nav.operations")} action={hasMoreDashboardOrders ? t("office.action.more") : undefined} onAction={() => setPage("orders")} />
                   <OrderTable onDelete={removeOrder} onEdit={(order) => setOrderEditor(order)} orders={dashboardOrders} riders={riders} selectOrder={setSelectedOrderId} />
                 </div>
@@ -478,6 +470,7 @@ export function AdminPortal({
           close={() => setOrderEditor(null)}
           onSave={(order) => saveOrder(order).then(() => setOrderEditor(null))}
           order={orderEditor}
+          riders={riders}
         />
       )}
       {riderEditor && (
@@ -2165,7 +2158,7 @@ function AssignmentModal({ order, riders, close, onAssign }) {
   );
 }
 
-function OrderEditorModal({ close, onSave, order }) {
+function OrderEditorModal({ close, onSave, order, riders }) {
   const { t } = useI18n();
   const creator = formatOrderCreator(order, t);
   const isClientCreated = Boolean(order._apiId && creator.isClient);
@@ -2196,11 +2189,21 @@ function OrderEditorModal({ close, onSave, order }) {
     paymentStatus: order.paymentStatus || "unpaid",
     note: order.note || "",
     internalNote: order.internalNote || "",
+    riderId: order.riderId || "",
   });
   const [submitting, setSubmitting] = useState(false);
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const hasPickupContact = Boolean(form.pickupContact.trim());
   const hasPickupAddress = Boolean(form.pickup.trim());
+  const selectedRider = riders.find((rider) => rider.id === form.riderId);
+  const searchAssignableRiders = useMemo(() => async (query) => {
+    const normalizedQuery = query.toLowerCase();
+    return riders
+      .filter((rider) => ["available", "online", "busy"].includes(rider.status))
+      .filter((rider) => [rider.name, rider.phone, rider.area, rider.id]
+        .some((value) => String(value || "").toLowerCase().includes(normalizedQuery)))
+      .slice(0, 12);
+  }, [riders]);
 
   return (
     <div className="modal-backdrop">
@@ -2258,6 +2261,25 @@ function OrderEditorModal({ close, onSave, order }) {
           )}
           <CrudSelect label={t("office.field.orderStatus")} onChange={(value) => update("status", value)} options={["pending", "rider_assigned", "rider_accepted", "picked_up", "delivered", "completed", "failed", "cancelled"].map((status) => [status, t(`status.${status}`)])} value={form.status} />
           <CrudSelect label={t("office.field.feeStatus")} onChange={(value) => update("paymentStatus", value)} options={["unpaid", "paid"].map((status) => [status, t(`status.${status}`)])} value={form.paymentStatus} />
+          {isNewOrder && (
+            <div className="span-2 order-rider-picker">
+              <SearchableRecordPicker
+                emptyHint={t("office.order.riderSearchHint")}
+                getOptionMeta={(rider) => t("office.assignment.riderSummary", { area: rider.area, count: rider.activeOrders, availability: rider.lastSeen })}
+                getOptionTitle={(rider) => rider.name}
+                hint={t("office.order.riderOptionalHelp")}
+                label={`${t("common.rider")} (${t("office.common.optional")})`}
+                minQueryLength={1}
+                onClear={() => update("riderId", "")}
+                onSelect={(rider) => update("riderId", rider.id)}
+                placeholder={t("office.riders.searchPlaceholder")}
+                searchRecords={searchAssignableRiders}
+                selectedMeta={selectedRider ? t("office.assignment.riderSummary", { area: selectedRider.area, count: selectedRider.activeOrders, availability: selectedRider.lastSeen }) : ""}
+                selectedTitle={selectedRider?.name || ""}
+                value={form.riderId}
+              />
+            </div>
+          )}
           <div className="order-toggle-grid span-2">
             <label className="switch-row glass">
               <span><strong>{t("office.order.important")}</strong><small>{t("office.order.importantHelp")}</small></span>
