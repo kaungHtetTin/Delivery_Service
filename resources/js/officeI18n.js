@@ -24,6 +24,7 @@ const phrases = [
     ["editRider", "Edit rider", "Rider ပြင်မည်"],
     ["export", "Export", "ထုတ်ယူမည်"],
     ["filters", "Filters", "စစ်ထုတ်မှုများ"],
+    ["more", "More", "နောက်ထပ်"],
     ["newDelivery", "New delivery", "ပို့ဆောင်မှုအသစ်"],
     ["openTracking", "Open tracking map", "ခြေရာခံမြေပုံ ဖွင့်မည်"],
     ["reset", "Reset", "ပြန်လည်သတ်မှတ်မည်"],

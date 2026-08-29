@@ -242,6 +242,9 @@ export function AdminPortal({
   const usersPagination = usePagination(users, "users");
   const totalCashHeld = riders.reduce((total, rider) => total + Number(rider.cashHeld || 0), 0);
   const currentOperationOrders = orders.filter((order) => !["completed", "failed", "cancelled"].includes(order.status));
+  const dashboardPendingOrders = currentOperationOrders.filter((order) => !order.riderId);
+  const dashboardOrders = dashboardPendingOrders.slice(0, 10);
+  const hasMoreDashboardOrders = dashboardPendingOrders.length > dashboardOrders.length;
   const incompleteOrderCount = currentOperationOrders.length;
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const gpsAlerts = reportData?.gps_alerts?.length
@@ -347,12 +350,17 @@ export function AdminPortal({
               </section>
               <section className="admin-grid">
                 <div className="panel wide glass">
-                  <PanelHeading title={t("office.dashboard.currentAddresses")} eyebrow={t("office.eyebrow.activePickupShipping")} />
-                  <CurrentAddressBoard orders={currentOperationOrders} selectOrder={setSelectedOrderId} />
+                  <PanelHeading
+                    title={t("office.dashboard.currentAddresses")}
+                    eyebrow={t("office.eyebrow.activePickupShipping")}
+                    action={hasMoreDashboardOrders ? t("office.action.more") : undefined}
+                    onAction={() => setPage("orders")}
+                  />
+                  <CurrentAddressBoard orders={dashboardOrders} pendingOnly selectOrder={setSelectedOrderId} />
                 </div>
                 <div className="panel wide glass">
-                  <PanelHeading title={t("office.dashboard.liveQueue")} eyebrow={t("office.nav.operations")} action={t("office.action.viewAllOrders")} onAction={() => setPage("orders")} />
-                  <OrderTable onDelete={removeOrder} onEdit={(order) => setOrderEditor(order)} orders={currentOperationOrders} riders={riders} selectOrder={setSelectedOrderId} />
+                  <PanelHeading title={t("office.dashboard.liveQueue")} eyebrow={t("office.nav.operations")} action={hasMoreDashboardOrders ? t("office.action.more") : undefined} onAction={() => setPage("orders")} />
+                  <OrderTable onDelete={removeOrder} onEdit={(order) => setOrderEditor(order)} orders={dashboardOrders} riders={riders} selectOrder={setSelectedOrderId} />
                 </div>
                 <div className="panel glass">
                   <PanelHeading title={t("office.dashboard.riderAvailability")} eyebrow={t("office.eyebrow.teamStatus")} action={t("office.action.viewRiders")} onAction={() => setPage("riders")} />
@@ -947,16 +955,16 @@ function OrderTable({ onDelete, onEdit, orders, riders, selectOrder }) {
   );
 }
 
-function CurrentAddressBoard({ orders, selectOrder }) {
+function CurrentAddressBoard({ orders, pendingOnly = false, selectOrder }) {
   const { t } = useI18n();
   const [view, setView] = useState("pending");
-  const visibleOrders = view === "pending"
+  const visibleOrders = pendingOnly || view === "pending"
     ? orders.filter((order) => !order.riderId)
     : orders;
 
   return (
     <div className="current-operation-board">
-      <div className="current-operation-toolbar">
+      {!pendingOnly && <div className="current-operation-toolbar">
         <div className="segmented current-operation-toggle" role="group" aria-label={t("office.orders.currentView")}>
           <button aria-pressed={view === "pending"} className={view === "pending" ? "active" : ""} onClick={() => setView("pending")} type="button">
             {t("status.pending")}
@@ -965,7 +973,7 @@ function CurrentAddressBoard({ orders, selectOrder }) {
             {t("office.action.showAll")}
           </button>
         </div>
-      </div>
+      </div>}
       <div className="table-wrap">
         <table>
         <thead>
