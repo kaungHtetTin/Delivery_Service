@@ -29,7 +29,11 @@ class ExampleTest extends TestCase
             ->assertOk()
             ->assertSee('data-app-base-url="/"', false)
             ->assertSee('data-api-base-url="/api"', false)
-            ->assertSee('data-service-worker-url="/service-worker.js"', false);
+            ->assertSee('data-service-worker-url="/service-worker.js"', false)
+            ->assertSee('href="/build/assets/', false)
+            ->assertSee('src="/build/assets/', false)
+            ->assertDontSee('href="http://localhost/build/', false)
+            ->assertDontSee('src="http://localhost/build/', false);
     }
 
     public function test_firebase_messaging_worker_returns_installable_javascript_without_config()

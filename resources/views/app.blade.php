@@ -19,7 +19,8 @@
         <link rel="apple-touch-icon" href="{{ $appBasePath }}/pwa-icon-192.png">
         <title>Top 1 Delivery</title>
         @viteReactRefresh
-        @vite('resources/js/main.jsx')
+        @php($viteTags = app(\Illuminate\Foundation\Vite::class)(['resources/js/main.jsx'])->toHtml())
+        {!! str_replace(rtrim(asset('build'), '/'), ($appBasePath ?: '').'/build', $viteTags) !!}
     </head>
     <body>
         <div
