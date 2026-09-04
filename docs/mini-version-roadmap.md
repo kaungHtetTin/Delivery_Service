@@ -1,8 +1,8 @@
-# FlowDrop Delivery Mini Version Roadmap
+# Top 1 Delivery Mini Version Roadmap
 
 ## Goal
 
-Finish the first usable mini version of FlowDrop Delivery without realtime websocket tracking. This version should support the normal daily operating flow: client request, office review and assignment, rider delivery progress, final fee collection, and basic office reporting.
+Finish the first usable mini version of Top 1 Delivery without realtime websocket tracking. This version should support the normal daily operating flow: client request, office review and assignment, rider delivery progress, final fee collection, and basic office reporting.
 
 ## Release Scope
 

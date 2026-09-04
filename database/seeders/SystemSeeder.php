@@ -38,7 +38,7 @@ class SystemSeeder extends Seeder
         return [
             [
                 'key' => 'app_name',
-                'value' => 'FlowDrop Delivery',
+                'value' => 'Top 1 Delivery',
                 'group' => 'branding',
                 'description' => 'Application display name.',
             ],
@@ -50,13 +50,13 @@ class SystemSeeder extends Seeder
             ],
             [
                 'key' => 'app_icon',
-                'value' => '',
+                'value' => '/top-1-delivery-logo.png',
                 'group' => 'branding',
                 'description' => 'Application icon image.',
             ],
             [
                 'key' => 'favicon',
-                'value' => '',
+                'value' => '/favicon-64.png',
                 'group' => 'branding',
                 'description' => 'Browser favicon image.',
             ],

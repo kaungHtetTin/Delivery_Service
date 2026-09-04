@@ -32,7 +32,7 @@ class AndroidRiderPayload
             && $socketAuthConfigured;
 
         return [
-            'app_name' => $settings->get('app_name') ?: 'FlowDrop Delivery',
+            'app_name' => $settings->get('app_name') ?: 'Top 1 Delivery',
             'portal_name' => 'Rider',
             'brand_color' => $settings->get('brand_color') ?: '#087f74',
             'app_icon_url' => $settings->get('app_icon') ?: url('/pwa-icon-192.png'),
@@ -157,13 +157,14 @@ class AndroidRiderPayload
         if ($detail) {
             $order->loadMissing(['statusHistories', 'cashCollection']);
             $payload['status_history'] = $order->statusHistories
-                ->sortByDesc('created_at')
+                ->sortByDesc('id')
                 ->values()
                 ->map(fn ($history) => [
                     'id' => $history->id,
                     'status' => $history->status,
                     'status_label' => $this->label($history->status),
                     'actor_type' => $history->actor_type,
+                    'actor_id' => $history->actor_id,
                     'note' => $history->note,
                     'created_at' => $this->iso($history->created_at),
                 ])

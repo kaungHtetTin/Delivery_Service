@@ -1932,7 +1932,7 @@ class DeliveryOrderApiTest extends TestCase
 
         $this->getJson('/api/settings')
             ->assertOk()
-            ->assertJsonPath('data.0.key', 'brand_color');
+            ->assertJsonFragment(['key' => 'brand_color']);
 
         $this->getJson('/api/settings/public')
             ->assertOk()

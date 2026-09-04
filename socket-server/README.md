@@ -1,6 +1,6 @@
-# FlowDrop Socket Server
+# Top 1 Delivery Socket Server
 
-Standalone Node.js websocket service for FlowDrop Delivery. It is intentionally separate from the Laravel app so it can run, scale, and deploy independently.
+Standalone Node.js websocket service for Top 1 Delivery. It is intentionally separate from the Laravel app so it can run, scale, and deploy independently.
 
 ## What It Provides
 
@@ -110,7 +110,7 @@ systemd example:
 
 ```ini
 [Unit]
-Description=FlowDrop Socket Server
+Description=Top 1 Delivery Socket Server
 After=network.target
 
 [Service]

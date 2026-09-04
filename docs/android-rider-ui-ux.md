@@ -2419,7 +2419,7 @@ Brand row:
 
 ```text
 [logo mark]
-FlowDrop Delivery
+Top 1 Delivery
 Rider
 ```
 
@@ -2463,7 +2463,7 @@ Notification content:
 Title:
 
 ```text
-FlowDrop GPS tracking active
+Top 1 Delivery GPS tracking active
 ```
 
 Body examples:

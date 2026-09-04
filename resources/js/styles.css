@@ -60,7 +60,7 @@ small { color: var(--color-muted); font-size: 11px; }
 
 .logo { display: flex; align-items: center; gap: 9px; }
 .logo-mark { display: grid; width: 32px; height: 32px; color: #fff; background: var(--color-primary); border-radius: 8px; place-items: center; }
-.logo-mark img, .auth-brand > span img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.logo-mark img, .auth-brand > span img { width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
 .logo strong, .logo small { display: block; }
 .logo strong { font-size: 15px; letter-spacing: -.3px; }
 .logo small { margin-top: 1px; color: var(--color-primary); font-size: 8px; font-weight: 700; letter-spacing: 2.3px; }

@@ -120,7 +120,7 @@ export function SocketStatusBadge({ status = "disconnected" }) {
   );
 }
 
-export function Logo({ appIconUrl = "", appName = "FlowDrop", compact = false }) {
+export function Logo({ appIconUrl = "/top-1-delivery-logo.png", appName = "Top 1 Delivery", compact = false }) {
   const { t } = useI18n();
 
   return (

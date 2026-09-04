@@ -535,7 +535,7 @@ function renderStatusPage({ config, io, request, startedAt }) {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>FlowDrop Socket Server</title>
+    <title>Top 1 Delivery Socket Server</title>
     <style>
       :root { color-scheme: light; --bg: #eef4f4; --panel: #ffffffde; --text: #172033; --muted: #69768a; --primary: #087f74; --border: #dce5e5; --good: #16794c; --warn: #9a5700; }
       * { box-sizing: border-box; }
@@ -571,7 +571,7 @@ function renderStatusPage({ config, io, request, startedAt }) {
     <main>
       <header>
         <div>
-          <p class="eyebrow">FlowDrop Realtime</p>
+          <p class="eyebrow">Top 1 Delivery Realtime</p>
           <h1>Socket server</h1>
           <p class="muted">HTTP route and Socket.IO status for ${escapeHtml(origin)}</p>
         </div>

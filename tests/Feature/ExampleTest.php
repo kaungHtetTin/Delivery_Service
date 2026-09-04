@@ -41,7 +41,7 @@ class ExampleTest extends TestCase
         $response
             ->assertOk()
             ->assertJsonPath('id', url('/rider'))
-            ->assertJsonPath('name', 'FlowDrop Delivery Rider')
+            ->assertJsonPath('name', 'Top 1 Delivery Rider')
             ->assertJsonPath('short_name', 'Rider')
             ->assertJsonPath('start_url', url('/rider'));
     }

@@ -8,6 +8,6 @@ return [
     'min_zoom' => (int) env('MAP_TILE_MIN_ZOOM', 0),
     'max_zoom' => (int) env('MAP_TILE_MAX_ZOOM', 19),
     'provider' => env('MAP_TILE_PROVIDER_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
-    'provider_user_agent' => env('MAP_TILE_PROVIDER_USER_AGENT', env('APP_NAME', 'FlowDrop Delivery') . ' tile cache'),
+    'provider_user_agent' => env('MAP_TILE_PROVIDER_USER_AGENT', env('APP_NAME', 'Top 1 Delivery') . ' tile cache'),
     'timeout' => (int) env('MAP_TILE_PROVIDER_TIMEOUT', 8),
 ];

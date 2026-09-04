@@ -1,6 +1,6 @@
-# FlowDrop Delivery
+# Top 1 Delivery
 
-FlowDrop is a mini delivery service management platform for local delivery operations. React and Laravel live together in one application.
+Top 1 Delivery is a mini delivery service management platform for local delivery operations. React and Laravel live together in one application.
 
 ## Current Slice
 

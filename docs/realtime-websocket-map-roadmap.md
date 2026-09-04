@@ -362,7 +362,7 @@ Use this for the current operation:
 
 All-day background GPS is not required for the current workflow because riders are expected to enter the app frequently during working hours.
 
-If the business process changes later and riders stop opening the app frequently, reassess a native wrapper such as Capacitor with platform background-location support.
+If the business process changes later and riders stop opening the web app frequently, use the dedicated native Android rider application for platform background-location support.
 
 ### Acceptance
 

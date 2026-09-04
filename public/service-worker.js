@@ -1,4 +1,4 @@
-const CACHE_NAME = "flowdrop-app-v4";
+const CACHE_NAME = "flowdrop-app-v6";
 const GPS_STATUS_NOTIFICATION_TAG = "flowdrop-rider-gps-status";
 const scopeUrl = new URL(self.registration.scope);
 const scopePath = scopeUrl.pathname.replace(/\/$/, "");
@@ -8,7 +8,9 @@ const APP_SHELL = [
   scoped("/rider"),
   scoped("/office"),
   scoped("/offline.html"),
-  scoped("/flowdrop-icon.svg"),
+  scoped("/top-1-delivery-logo.png"),
+  scoped("/favicon-64.png"),
+  scoped("/favicon.ico"),
   scoped("/pwa-icon-192.png"),
   scoped("/pwa-icon-512.png"),
   scoped("/app.webmanifest")

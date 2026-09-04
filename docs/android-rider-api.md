@@ -83,7 +83,7 @@ Response `200`:
     "profile_photo_url": "https://your-domain.com/storage/profiles/rider.jpg"
   },
   "app_config": {
-    "app_name": "FlowDrop Delivery",
+    "app_name": "Top 1 Delivery",
     "portal_name": "Rider",
     "brand_color": "#087f74",
     "app_icon_url": "https://your-domain.com/pwa-icon-192.png",

@@ -169,9 +169,9 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
   const [pushStatus, setPushStatus] = useState({ state: "default", messageKey: "push.offDeviceDetail" });
   const [theme, setTheme] = useState("light");
   const [brand, setBrand] = useStoredState("flowdrop.brand", "#087f74");
-  const [appName, setAppName] = useState("FlowDrop Delivery");
-  const [appIconUrl, setAppIconUrl] = useState("");
-  const [faviconUrl, setFaviconUrl] = useState("");
+  const [appName, setAppName] = useState("Top 1 Delivery");
+  const [appIconUrl, setAppIconUrl] = useState("/top-1-delivery-logo.png");
+  const [faviconUrl, setFaviconUrl] = useState("/favicon-64.png");
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const lastAlertSoundRef = useRef({ key: "", playedAt: 0 });

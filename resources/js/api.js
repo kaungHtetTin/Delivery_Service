@@ -137,14 +137,14 @@ export function mapLocation(location) {
 export async function login(credentials) {
   return request("/auth/token", {
     method: "POST",
-    body: JSON.stringify({ ...credentials, device_name: "FlowDrop web" }),
+    body: JSON.stringify({ ...credentials, device_name: "Top 1 Delivery web" }),
   });
 }
 
 export async function registerClient(payload) {
   return request("/auth/register", {
     method: "POST",
-    body: JSON.stringify({ ...payload, device_name: "FlowDrop web" }),
+    body: JSON.stringify({ ...payload, device_name: "Top 1 Delivery web" }),
   });
 }
 

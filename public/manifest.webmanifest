@@ -1,6 +1,6 @@
 {
-  "name": "FlowDrop Delivery",
-  "short_name": "FlowDrop",
+  "name": "Top 1 Delivery",
+  "short_name": "Top 1",
   "description": "Delivery operations, rider GPS tracking, and client delivery updates.",
   "id": "./client",
   "start_url": "./client",
@@ -24,10 +24,10 @@
       "purpose": "any maskable"
     },
     {
-      "src": "flowdrop-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "favicon-64.png",
+      "sizes": "64x64",
+      "type": "image/png",
+      "purpose": "any"
     }
   ],
   "shortcuts": [

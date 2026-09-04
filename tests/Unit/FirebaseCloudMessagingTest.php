@@ -10,7 +10,7 @@ class FirebaseCloudMessagingTest extends TestCase
 {
     public function test_web_push_payload_includes_visible_notification_for_safari(): void
     {
-        config()->set('app.name', 'FlowDrop Test');
+        config()->set('app.name', 'Top 1 Delivery Test');
 
         $payloadMethod = new ReflectionMethod(FirebaseCloudMessaging::class, 'payload');
         $payloadMethod->setAccessible(true);

@@ -112,7 +112,7 @@ function buildLocalGpsAlerts(riders, orders, t) {
 }
 
 export function AdminPortal({
-  appName = "FlowDrop Delivery",
+  appName = "Top 1 Delivery",
   appIconUrl = "",
   orders,
   commissionRules = [],
@@ -753,7 +753,7 @@ function exportOrdersCsv(orders, t) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `flowdrop-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `top-1-delivery-orders-${new Date().toISOString().slice(0, 10)}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }

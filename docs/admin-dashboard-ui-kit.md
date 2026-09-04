@@ -1,6 +1,6 @@
 # Admin Dashboard UI Kit
 
-A portable design and implementation guide for the **FlowDrop office dashboard** look and feel. Use this document to recreate the same operational admin experience in other React (or plain HTML/CSS) applications.
+A portable design and implementation guide for the **Top 1 Delivery office dashboard** look and feel. Use this document to recreate the same operational admin experience in other React (or plain HTML/CSS) applications.
 
 **Source files in this project:**
 

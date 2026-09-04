@@ -41,7 +41,7 @@ Route::get('/app.webmanifest', function (Request $request) {
     $settings = SystemSetting::query()
         ->whereIn('key', ['app_name', 'brand_color', 'app_icon'])
         ->pluck('value', 'key');
-    $appName = $settings->get('app_name') ?: 'FlowDrop Delivery';
+    $appName = $settings->get('app_name') ?: 'Top 1 Delivery';
     $brandColor = $settings->get('brand_color') ?: '#087f74';
     $appIcon = $settings->get('app_icon');
     $portal = $request->query('portal', 'client');
@@ -82,10 +82,10 @@ Route::get('/app.webmanifest', function (Request $request) {
             'purpose' => 'any maskable',
         ],
         [
-            'src' => url('/flowdrop-icon.svg'),
-            'sizes' => 'any',
-            'type' => 'image/svg+xml',
-            'purpose' => 'any maskable',
+            'src' => url('/favicon-64.png'),
+            'sizes' => '64x64',
+            'type' => 'image/png',
+            'purpose' => 'any',
         ],
     ];
 

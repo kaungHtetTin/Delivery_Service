@@ -13,9 +13,10 @@
         >
         @php($manifestPortal = ($portal ?? 'client') === 'admin' ? 'office' : ($portal ?? 'client'))
         <link rel="manifest" href="{{ route('app.manifest', ['portal' => $manifestPortal]) }}">
-        <link rel="icon" href="{{ url('/flowdrop-icon.svg') }}" type="image/svg+xml">
+        <link rel="icon" href="{{ url('/favicon-64.png') }}" type="image/png" sizes="64x64">
+        <link rel="shortcut icon" href="{{ url('/favicon.ico') }}">
         <link rel="apple-touch-icon" href="{{ url('/pwa-icon-192.png') }}">
-        <title>FlowDrop Delivery</title>
+        <title>Top 1 Delivery</title>
         @viteReactRefresh
         @vite('resources/js/main.jsx')
     </head>

@@ -47,7 +47,7 @@ test("status page renders server and route confirmation", async () => {
 
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /text\/html/);
-  assert.match(html, /FlowDrop Realtime/);
+  assert.match(html, /Top 1 Delivery Realtime/);
   assert.match(html, /Socket server/);
   assert.match(html, /\/health/);
   assert.match(html, /\/socket\.io/);

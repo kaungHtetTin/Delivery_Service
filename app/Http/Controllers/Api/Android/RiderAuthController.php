@@ -62,7 +62,7 @@ class RiderAuthController extends Controller
 
         return response()->json([
             'token_type' => 'Bearer',
-            'token' => $user->createToken($validated['device_name'] ?? 'FlowDrop Android Rider')->plainTextToken,
+            'token' => $user->createToken($validated['device_name'] ?? 'Top 1 Delivery Android Rider')->plainTextToken,
             'user' => $payload->user($user),
             'rider' => $payload->rider($rider),
             'app_config' => $payload->appConfig(),
