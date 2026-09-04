@@ -12,10 +12,11 @@
             content="Professional local delivery service management platform"
         >
         @php($manifestPortal = ($portal ?? 'client') === 'admin' ? 'office' : ($portal ?? 'client'))
-        <link rel="manifest" href="{{ route('app.manifest', ['portal' => $manifestPortal]) }}">
-        <link rel="icon" href="{{ url('/favicon-64.png') }}" type="image/png" sizes="64x64">
-        <link rel="shortcut icon" href="{{ url('/favicon.ico') }}">
-        <link rel="apple-touch-icon" href="{{ url('/pwa-icon-192.png') }}">
+        @php($appBasePath = rtrim(request()->getBaseUrl(), '/'))
+        <link rel="manifest" href="{{ route('app.manifest', ['portal' => $manifestPortal], false) }}">
+        <link rel="icon" href="{{ $appBasePath }}/favicon-64.png" type="image/png" sizes="64x64">
+        <link rel="shortcut icon" href="{{ $appBasePath }}/favicon.ico">
+        <link rel="apple-touch-icon" href="{{ $appBasePath }}/pwa-icon-192.png">
         <title>Top 1 Delivery</title>
         @viteReactRefresh
         @vite('resources/js/main.jsx')
@@ -23,10 +24,10 @@
     <body>
         <div
             id="root"
-            data-app-base-url="{{ url('/') }}"
-            data-api-base-url="{{ url('/api') }}"
+            data-app-base-url="{{ $appBasePath ?: '/' }}"
+            data-api-base-url="{{ $appBasePath }}/api"
             data-portal="{{ $portal ?? 'client' }}"
-            data-service-worker-url="{{ url('/service-worker.js') }}"
+            data-service-worker-url="{{ $appBasePath }}/service-worker.js"
             data-locale="{{ app()->getLocale() }}"
         ></div>
     </body>

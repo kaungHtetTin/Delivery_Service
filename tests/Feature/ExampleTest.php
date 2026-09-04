@@ -21,6 +21,17 @@ class ExampleTest extends TestCase
         $response->assertRedirect(route('client'));
     }
 
+    public function test_react_app_uses_relative_deployment_paths()
+    {
+        $response = $this->get('/client');
+
+        $response
+            ->assertOk()
+            ->assertSee('data-app-base-url="/"', false)
+            ->assertSee('data-api-base-url="/api"', false)
+            ->assertSee('data-service-worker-url="/service-worker.js"', false);
+    }
+
     public function test_firebase_messaging_worker_returns_installable_javascript_without_config()
     {
         config(['services.firebase.public' => null]);
