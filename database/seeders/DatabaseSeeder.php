@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -17,7 +16,10 @@ class DatabaseSeeder extends Seeder
         $this->call([
             SystemSeeder::class,
             FinanceCategorySeeder::class,
-            DeliveryDemoSeeder::class,
+
+            // Demo accounts are opt-in. Run this seeder explicitly when needed:
+            // php artisan db:seed --class=DeliveryDemoSeeder
+            // DeliveryDemoSeeder::class,
         ]);
     }
 }

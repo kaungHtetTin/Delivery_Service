@@ -94,11 +94,6 @@ const portalTranslationKeys = {
   admin: "common.office",
 };
 const emptyRealtimeRecords = [];
-const demoAccounts = {
-  client: ["client@example.test"],
-  rider: ["rider@example.test"],
-  admin: ["office@example.test"],
-};
 
 const errorMessage = (error, fallback = "Something went wrong.") =>
   error?.payload?.message ||
@@ -1262,17 +1257,23 @@ function LoadingScreen({ appIconUrl = "", appName, theme, themeStyle }) {
 function AuthScreen({ appIconUrl = "", appName, onLogin, onRegister, portal, theme, themeStyle }) {
   const { t } = useI18n();
   const [mode, setMode] = useState("login");
+  const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState({
     name: "",
-    email: demoAccounts[portal][0],
+    email: "",
     phone: "",
-    password: "password",
-    password_confirmation: "password",
+    password: "",
+    password_confirmation: "",
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const canRegister = portal === "client";
+  const portalLabel = t(portalTranslationKeys[portal]);
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError("");
+  };
 
   const submit = async (event) => {
     event.preventDefault();
@@ -1292,68 +1293,86 @@ function AuthScreen({ appIconUrl = "", appName, onLogin, onRegister, portal, the
     }
   };
 
-  const useDemoAccount = () => {
-    setMode("login");
-    setForm((current) => ({
-      ...current,
-      email: demoAccounts[portal][0],
-      password: "password",
-      password_confirmation: "password",
-    }));
-  };
-
   return (
-    <div className="app-root auth-page" data-theme={theme} style={themeStyle}>
-      <section className="auth-panel glass">
-        <div className="auth-brand">
-          <span>{appIconUrl ? <img alt="" src={appIconUrl} /> : <Icon name="navigation" />}</span>
-          <div>
-            <strong>{appName} {t(portalTranslationKeys[portal])}</strong>
-            <small>{mode === "signup" ? t("auth.createClientAccount") : t("auth.signInToContinue")}</small>
+    <div className={`app-root auth-page auth-page-${portal}`} data-theme={theme} style={themeStyle}>
+      <main className="auth-shell">
+        <aside className="auth-visual">
+          <div className="auth-visual-top">
+            <div className="auth-brand auth-brand-hero">
+              <span>{appIconUrl ? <img alt="" src={appIconUrl} /> : <Icon name="navigation" />}</span>
+              <div><strong>{appName}</strong><small>{portalLabel}</small></div>
+            </div>
+            <LocaleSwitcher compact />
           </div>
-        </div>
-        <LocaleSwitcher />
-        <div className="auth-tabs">
-          <button className={mode === "login" ? "active" : ""} onClick={() => setMode("login")} type="button">{t("action.login")}</button>
-          {canRegister && <button className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")} type="button">{t("action.signUp")}</button>}
-        </div>
-        <form onSubmit={submit}>
+          <div className="auth-hero-copy">
+            <span className="auth-portal-pill"><Icon name={portal === "rider" ? "navigation" : portal === "admin" ? "lock" : "box"} size={14} /> {portalLabel}</span>
+            <h1>{t(`auth.${portal}Headline`)}</h1>
+            <p>{t(`auth.${portal}Intro`)}</p>
+          </div>
+          <div className="auth-benefits">
+            <span><Icon name="check" size={15} /> {t("auth.liveUpdates")}</span>
+            <span><Icon name="lock" size={15} /> {t("auth.secureAccess")}</span>
+          </div>
+        </aside>
+
+        <section className="auth-panel">
+          <div className="auth-mobile-brand">
+            <div className="auth-brand">
+              <span>{appIconUrl ? <img alt="" src={appIconUrl} /> : <Icon name="navigation" />}</span>
+              <div><strong>{appName}</strong><small>{portalLabel}</small></div>
+            </div>
+            <LocaleSwitcher compact />
+          </div>
+          <div className="auth-panel-heading">
+            <span className="eyebrow">{portalLabel}</span>
+            <h2>{mode === "signup" ? t("auth.createAccount") : t("auth.welcomeBack")}</h2>
+            <p>{mode === "signup" ? t("auth.createClientAccount") : t("auth.signInToContinue")}</p>
+          </div>
+          {!canRegister && <div className="auth-access-note"><Icon name="lock" size={15} /> {t("auth.authorizedAccountsOnly")}</div>}
+          <form className="auth-form" onSubmit={submit}>
           {mode === "signup" && (
             <label className="form-field">
               <span>{t("auth.name")}</span>
-              <input onChange={(event) => update("name", event.target.value)} required value={form.name} />
+              <div className="auth-input"><Icon name="user" size={18} /><input autoComplete="name" onChange={(event) => update("name", event.target.value)} required value={form.name} /></div>
             </label>
           )}
           {mode === "signup" && (
             <label className="form-field">
               <span>{t("auth.phoneNumber")}</span>
-              <input inputMode="tel" onChange={(event) => update("phone", event.target.value)} placeholder="09 xxx xxx xxx" required value={form.phone} />
+              <div className="auth-input"><Icon name="phone" size={18} /><input autoComplete="tel" inputMode="tel" onChange={(event) => update("phone", event.target.value)} placeholder="09 xxx xxx xxx" required value={form.phone} /></div>
             </label>
           )}
           <label className="form-field">
             <span>{t("auth.email")}</span>
-            <input onChange={(event) => update("email", event.target.value)} required type="email" value={form.email} />
+            <div className="auth-input"><Icon name="mail" size={18} /><input autoComplete="email" inputMode="email" onChange={(event) => update("email", event.target.value)} required type="email" value={form.email} /></div>
           </label>
           <label className="form-field">
             <span>{t("auth.password")}</span>
-            <input minLength={8} onChange={(event) => update("password", event.target.value)} required type="password" value={form.password} />
+            <div className="auth-input"><Icon name="lock" size={18} /><input autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} onChange={(event) => update("password", event.target.value)} required type={showPassword ? "text" : "password"} value={form.password} /><button aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")} className="auth-password-toggle" onClick={() => setShowPassword((current) => !current)} type="button">{showPassword ? t("auth.hide") : t("auth.show")}</button></div>
           </label>
           {mode === "signup" && (
             <label className="form-field">
               <span>{t("auth.confirmPassword")}</span>
-              <input minLength={8} onChange={(event) => update("password_confirmation", event.target.value)} required type="password" value={form.password_confirmation} />
+              <div className="auth-input"><Icon name="lock" size={18} /><input autoComplete="new-password" minLength={8} onChange={(event) => update("password_confirmation", event.target.value)} required type={showPassword ? "text" : "password"} value={form.password_confirmation} /></div>
             </label>
           )}
-          {error && <p className="auth-error">{error}</p>}
-          <button className="btn primary full" disabled={submitting} type="submit">
+          {error && <p className="auth-error" role="alert">{error}</p>}
+          <button className="btn primary full auth-submit" disabled={submitting} type="submit">
             {submitting ? t("auth.pleaseWait") : mode === "signup" ? t("auth.createAccount") : t("action.login")}
             <Icon name="arrowRight" size={16} />
           </button>
         </form>
-        <button className="auth-demo" onClick={useDemoAccount} type="button">
-          {t("auth.useSeeded", { account: t(`auth.demo${portal === "admin" ? "Office" : portal[0].toUpperCase() + portal.slice(1)}`), email: demoAccounts[portal][0] })}
-        </button>
-      </section>
+        {canRegister && (
+          <p className="auth-switch">
+            {mode === "signup" ? t("auth.alreadyHaveAccount") : t("auth.noAccount")}
+            <button onClick={() => switchMode(mode === "signup" ? "login" : "signup")} type="button">
+              {mode === "signup" ? t("action.login") : t("action.signUp")}
+            </button>
+          </p>
+        )}
+        <p className="auth-trust"><Icon name="lock" size={14} /> {t("auth.protectedConnection")}</p>
+        </section>
+      </main>
     </div>
   );
 }

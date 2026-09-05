@@ -52,7 +52,7 @@ DB_USERNAME=root
 DB_PASSWORD=
 ```
 
-Run migrations and seed the account-only mini-version data:
+Run migrations and seed the initial system setup data:
 
 ```powershell
 php artisan migrate:fresh --seed
@@ -72,17 +72,19 @@ npm run dev
 
 Open `http://127.0.0.1:8000`. The local application and test suite use MySQL by default. The app database is `delivery_app`; PHPUnit uses the separate `delivery_app_testing` database so tests can refresh schema safely. Update `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` in `.env` if your local MySQL credentials differ.
 
-## Seeded Accounts
+## Initial Seed Data
 
-The default seed data is intentionally account-only for the mini version. It creates system settings, one super admin / office account, 10 rider accounts with rider profiles, and 20 client accounts. It does not create demo orders, payments, customers, shops, or cash collection records.
+The default seed creates the application settings, required finance categories, and one super admin / office account. Demo client and rider accounts are disabled by default.
 
 | Portal | Email | Password | Role |
 | --- | --- | --- | --- |
 | Office | `office@example.test` | `password` | Super admin |
-| Rider | `rider@example.test` | `password` | Rider |
-| Client | `client@example.test` | `password` | Client |
 
-Additional seeded accounts are available as `rider02@example.test` through `rider10@example.test` and `client02@example.test` through `client20@example.test`, all using `password`.
+To add the optional demo client and rider accounts in a development environment, run:
+
+```powershell
+php artisan db:seed --class=DeliveryDemoSeeder
+```
 
 Portal paths:
 
