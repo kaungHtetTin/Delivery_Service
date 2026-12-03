@@ -8,6 +8,64 @@ export const supportedLocales = [
 
 const messages = {
   en: {
+    "expense.title": "Rider expense ledger",
+    "expense.shortcut": "Expenses",
+    "expense.add": "Add expense",
+    "expense.edit": "Edit expense",
+    "expense.actions": "Actions",
+    "expense.searchRider": "Search rider name, phone or ID…",
+    "expense.noRiders": "No riders found.",
+    "expense.retry": "Retry loading",
+    "expense.help": "Submit expenses for office review. Approved expenses reduce your next collection. The office can reject them until collection approval; deducted entries are locked.",
+    "expense.date": "Expense date",
+    "expense.category": "Category",
+    "expense.description": "Description",
+    "expense.amount": "Amount (MMK)",
+    "expense.fuel": "Fuel / oil",
+    "expense.maintenance": "Maintenance",
+    "expense.parking": "Parking",
+    "expense.other": "Other",
+    "expense.pending": "Pending review",
+    "expense.approved": "Approved, not deducted",
+    "expense.rejected": "Rejected",
+    "expense.deducted": "Deducted",
+    "expense.approve": "Approve expense",
+    "expense.reject": "Reject expense",
+    "expense.rejectReason": "Reason for rejection",
+    "expense.submit": "Submit for review",
+    "expense.empty": "No expenses match these filters.",
+    "expense.collection": "Collection",
+    "expense.previous": "Previous",
+    "expense.next": "Next",
+    "expense.gross": "Gross fees to settle",
+    "expense.deductions": "Expense deductions",
+    "expense.net": "Net cash to receive",
+    "expense.approveCollection": "Approve collection",
+    "expense.collectionHelp": "Review expenses before approval. Gross fees clear the rider balance; approved deductions reduce the cash received. Approval locks the selected expenses.",
+    "expense.selectHelp": "Approved expenses below are selected for deduction. Uncheck any to carry them to a later collection. Up to 100 expenses can be deducted together.",
+    "expense.reviewPending": "Review all pending expenses in the ledger below before approving collection.",
+    "expense.tooMuch": "Expenses exceed this collection. Deselect some expenses to carry them forward.",
+    "split.title": "Split delivery",
+    "split.help": "The first destination keeps this order. Additional destinations become separate orders assigned to the same rider. Review each package, fee and COD amount; amounts are not copied to new destinations.",
+    "split.pickup": "Shared pickup:",
+    "split.destination": "Delivery",
+    "split.original": "original order",
+    "split.receiver": "Recipient name",
+    "split.phone": "Recipient phone",
+    "split.address": "Delivery address",
+    "split.package": "Package",
+    "split.quantity": "Quantity",
+    "split.value": "Product value",
+    "split.fee": "Delivery fee",
+    "split.cod": "Product COD amount",
+    "split.paid": "Product already paid",
+    "split.collect": "Rider collects product payment",
+    "split.add": "Add destination",
+    "split.remove": "Remove destination",
+    "split.review": "Review deliveries",
+    "split.confirm": "Confirm split",
+    "split.edit": "Edit deliveries",
+    "split.from": "Split from",
     ...officeMessages.en,
     "action.addAddress": "Add address",
     "action.addPickup": "Add pickup",
@@ -291,9 +349,11 @@ const messages = {
     "notification.noAlertsTitle": "No alerts yet",
     "portal.requiresAccount": "This route requires a {portal} account.",
     "role.client": "Client",
-    "role.office_admin": "Office administrator",
+    "role.office_admin": "Office administrator (legacy manager)",
+    "role.manager": "Manager",
+    "role.office_staff": "Office staff",
     "role.rider": "Rider",
-    "role.super_admin": "Super administrator",
+    "role.super_admin": "Super admin (business owner)",
     "push.blocked": "Push blocked",
     "push.blockedFallback": "Allow notifications from browser site settings to enable alerts.",
     "push.configNeeded": "Config needed",
@@ -339,6 +399,9 @@ const messages = {
     "rider.account.title": "Rider profile",
     "rider.detail.activeAssignment": "ACTIVE ASSIGNMENT",
     "rider.detail.call": "Call",
+    "rider.detail.clientNote": "Client note",
+    "rider.detail.internalNote": "Internal note",
+    "rider.detail.noPhone": "No phone number provided",
     "rider.detail.cancelJob": "Cancel job",
     "rider.detail.codAmount": "COD amount",
     "rider.detail.codAmountMmk": "COD amount (MMK)",
@@ -496,6 +559,64 @@ const messages = {
     "theme.switchTo": "Switch to {theme} mode",
   },
   my: {
+    "expense.title": "Rider အသုံးစရိတ်စာရင်း",
+    "expense.shortcut": "အသုံးစရိတ်",
+    "expense.add": "အသုံးစရိတ် ထည့်မည်",
+    "expense.edit": "အသုံးစရိတ် ပြင်မည်",
+    "expense.actions": "လုပ်ဆောင်ချက်များ",
+    "expense.searchRider": "Rider အမည်၊ ဖုန်း သို့မဟုတ် ID ရှာမည်…",
+    "expense.noRiders": "Rider ရှာမတွေ့ပါ။",
+    "expense.retry": "ပြန်လည်တင်မည်",
+    "expense.help": "အသုံးစရိတ်ကို ရုံးမှ စစ်ဆေးရန်တင်ပါ။ အတည်ပြုထားသော အသုံးစရိတ်များကို နောက်တစ်ကြိမ် ငွေအပ်ရာတွင် နှုတ်မည်။ ငွေအပ်ခြင်း အတည်မပြုမီ ရုံးမှ ပယ်ချနိုင်ပြီး နှုတ်ပြီးသောစာရင်းကို ပြင်မရပါ။",
+    "expense.date": "သုံးစွဲသည့်ရက်",
+    "expense.category": "အမျိုးအစား",
+    "expense.description": "အကြောင်းအရာ",
+    "expense.amount": "ငွေပမာဏ (ကျပ်)",
+    "expense.fuel": "ဆီဖိုး",
+    "expense.maintenance": "ပြုပြင်ထိန်းသိမ်းခ",
+    "expense.parking": "ယာဉ်ရပ်နားခ",
+    "expense.other": "အခြား",
+    "expense.pending": "စစ်ဆေးရန်စောင့်ဆိုင်း",
+    "expense.approved": "အတည်ပြုပြီး၊ မနှုတ်ရသေး",
+    "expense.rejected": "ပယ်ချပြီး",
+    "expense.deducted": "နှုတ်ပြီး",
+    "expense.approve": "အသုံးစရိတ် အတည်ပြုမည်",
+    "expense.reject": "အသုံးစရိတ် ပယ်ချမည်",
+    "expense.rejectReason": "ပယ်ချသည့်အကြောင်းရင်း",
+    "expense.submit": "စစ်ဆေးရန် တင်မည်",
+    "expense.empty": "ကိုက်ညီသော အသုံးစရိတ် မရှိပါ။",
+    "expense.collection": "ငွေအပ်စာရင်း",
+    "expense.previous": "ရှေ့သို့",
+    "expense.next": "နောက်သို့",
+    "expense.gross": "ရှင်းလင်းမည့် ပို့ခစုစုပေါင်း",
+    "expense.deductions": "နှုတ်မည့်အသုံးစရိတ်",
+    "expense.net": "အမှန်တကယ် လက်ခံရမည့်ငွေ",
+    "expense.approveCollection": "ငွေအပ်ခြင်း အတည်ပြုမည်",
+    "expense.collectionHelp": "အတည်မပြုမီ အသုံးစရိတ်ကို စစ်ပါ။ စုစုပေါင်းပို့ခကို Rider လက်ကျန်မှ ရှင်းပြီး အသုံးစရိတ်နှုတ်ထားသည့်ငွေကို လက်ခံမည်။ အတည်ပြုပြီးလျှင် ရွေးထားသော အသုံးစရိတ်များကို ပြင်မရပါ။",
+    "expense.selectHelp": "အတည်ပြုအသုံးစရိတ်များကို နှုတ်ရန် ရွေးထားပါသည်။ နောက်တစ်ကြိမ်သို့ ရွှေ့လိုလျှင် အမှန်ခြစ်ဖြုတ်ပါ။ တစ်ကြိမ်လျှင် ၁၀၀ ခုအထိ နှုတ်နိုင်သည်။",
+    "expense.reviewPending": "ငွေအပ်ခြင်းအတည်မပြုမီ အောက်ပါစာရင်းရှိ စောင့်ဆိုင်းအသုံးစရိတ်အားလုံးကို စစ်ဆေးပါ။",
+    "expense.tooMuch": "အသုံးစရိတ်သည် ငွေအပ်ပမာဏထက် များနေပါသည်။ အချို့ကို နောက်တစ်ကြိမ်သို့ ရွှေ့ပါ။",
+    "split.title": "ပို့ဆောင်မှု ခွဲမည်",
+    "split.help": "ပထမလိပ်စာသည် မူလအော်ဒါကို ဆက်သုံးမည်။ အခြားလိပ်စာများသည် သီးခြားအော်ဒါများဖြစ်ပြီး မူလ Rider ကို တာဝန်ပေးမည်။ ပစ္စည်း၊ ပို့ခနှင့် COD ပမာဏကို တစ်ခုစီ စစ်ဆေးပါ။ ပမာဏများကို လိပ်စာအသစ်သို့ အလိုအလျောက် မကူးပါ။",
+    "split.pickup": "ပစ္စည်းယူရမည့်နေရာ:",
+    "split.destination": "ပို့ဆောင်မှု",
+    "split.original": "မူလအော်ဒါ",
+    "split.receiver": "လက်ခံသူအမည်",
+    "split.phone": "လက်ခံသူဖုန်း",
+    "split.address": "ပို့ဆောင်ရမည့်လိပ်စာ",
+    "split.package": "ပစ္စည်း",
+    "split.quantity": "အရေအတွက်",
+    "split.value": "ပစ္စည်းတန်ဖိုး",
+    "split.fee": "ပို့ဆောင်ခ",
+    "split.cod": "ပစ္စည်း COD ပမာဏ",
+    "split.paid": "ပစ္စည်းဖိုးပေးပြီး",
+    "split.collect": "Rider မှ ပစ္စည်းဖိုးကောက်မည်",
+    "split.add": "ပို့ဆောင်ရန်လိပ်စာ ထပ်ထည့်မည်",
+    "split.remove": "လိပ်စာ ဖယ်မည်",
+    "split.review": "ပို့ဆောင်မှုများ စစ်ဆေးမည်",
+    "split.confirm": "ခွဲခြင်း အတည်ပြုမည်",
+    "split.edit": "ပြန်ပြင်မည်",
+    "split.from": "မူလအော်ဒါ",
     ...officeMessages.my,
     "action.addAddress": "လိပ်စာထည့်မည်",
     "action.addPickup": "ပစ္စည်းယူမည့်နေရာ ထည့်မည်",
@@ -764,6 +885,8 @@ const messages = {
     "portal.requiresAccount": "ဤလမ်းကြောင်းအတွက် {portal} အကောင့်လိုအပ်ပါသည်။",
     "role.client": "Client",
     "role.office_admin": "ရုံးစီမံခန့်ခွဲသူ",
+    "role.manager": "မန်နေဂျာ",
+    "role.office_staff": "ရုံးဝန်ထမ်း",
     "role.rider": "Rider",
     "role.super_admin": "အထွေထွေစီမံခန့်ခွဲသူ",
     "push.blocked": "Push ပိတ်ဆို့ထားသည်",
@@ -811,6 +934,9 @@ const messages = {
     "rider.account.title": "Rider ကိုယ်ရေးအချက်အလက်",
     "rider.detail.activeAssignment": "လက်ရှိတာဝန်",
     "rider.detail.call": "ဖုန်းခေါ်မည်",
+    "rider.detail.clientNote": "Client မှတ်ချက်",
+    "rider.detail.internalNote": "ရုံးတွင်းမှတ်ချက်",
+    "rider.detail.noPhone": "ဖုန်းနံပါတ် မထည့်ထားပါ",
     "rider.detail.cancelJob": "အလုပ်ပယ်ဖျက်မည်",
     "rider.detail.codAmount": "COD ငွေပမာဏ",
     "rider.detail.codAmountMmk": "COD ငွေပမာဏ (ကျပ်)",
@@ -1018,8 +1144,29 @@ export function useI18n() {
   return useContext(I18nContext);
 }
 
-export function LocaleSwitcher({ compact = false }) {
+export function LocaleSwitcher({ compact = false, toggle = false }) {
   const { locale, setLocale, t } = useI18n();
+
+  if (toggle) {
+    const nextLocale = supportedLocales.find((item) => item.code !== locale);
+
+    return (
+      <button
+        aria-label={`${t("common.language")}: ${nextLocale.label}`}
+        aria-pressed={locale === "my"}
+        className="locale-toggle"
+        onClick={() => setLocale?.(nextLocale.code)}
+        title={`${t("common.language")}: ${nextLocale.label}`}
+        type="button"
+      >
+        {supportedLocales.map((item) => (
+          <span aria-hidden="true" className={locale === item.code ? "active" : ""} key={item.code}>
+            {item.shortLabel}
+          </span>
+        ))}
+      </button>
+    );
+  }
 
   return (
     <label className="locale-switcher" title={t("common.language")}>

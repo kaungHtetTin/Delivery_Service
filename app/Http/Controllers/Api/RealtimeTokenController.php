@@ -56,7 +56,7 @@ class RealtimeTokenController extends Controller
             return 'client';
         }
 
-        if (in_array($user->role, [User::ROLE_OFFICE_ADMIN, User::ROLE_SUPER_ADMIN], true)) {
+        if (in_array($user->role, [User::ROLE_OFFICE_ADMIN, User::ROLE_SUPER_ADMIN, User::ROLE_MANAGER, User::ROLE_OFFICE_STAFF], true)) {
             return 'office';
         }
 

@@ -1,3 +1,5 @@
+import { RiderExpenseLedger } from "../components/RiderExpenseLedger";
+import { RiderCollectionDialog } from "../components/RiderCollectionDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -8,6 +10,7 @@ import { AddressBlock, CreatorSourceBadge, DayNightToggle, formatOrderCreator, L
 import { SearchableRecordPicker } from "../components/SearchableRecordPicker";
 import { LocaleSwitcher, useI18n } from "../i18n";
 import { AdminReports } from "./admin/AdminReports";
+import { canSplitOrder, SplitOrderDialog } from "../components/SplitOrderDialog";
 
 function todayDateInputValue() {
   const date = new Date();
@@ -112,6 +115,7 @@ function buildLocalGpsAlerts(riders, orders, t) {
 }
 
 export function AdminPortal({
+  splitOrder,
   appName = "Top 1 Delivery",
   appIconUrl = "",
   orders,
@@ -161,17 +165,23 @@ export function AdminPortal({
   users = [],
 }) {
   const { locale, t } = useI18n();
+  const canManageUsers = user?.role === "super_admin";
+  const canFinance = user?.role !== "office_staff";
+  const canOpenPage = (value) => (!["users", "settings"].includes(value) || canManageUsers) && (canFinance || !["finance", "expenses", "reports", "collections", "cash", "payments", "riders", "rider-detail"].includes(value));
   const today = useMemo(() => todayDateInputValue(), []);
   const [page, setPage] = useStoredState("flowdrop.admin.page", "dashboard");
   const [selectedRiderId, setSelectedRiderId] = useState(null);
   const [assignmentOrder, setAssignmentOrder] = useState(null);
   const [orderEditor, setOrderEditor] = useState(null);
+  const [splitTarget, setSplitTarget] = useState(null);
   const [riderEditor, setRiderEditor] = useState(null);
   const [settlementRider, setSettlementRider] = useState(null);
   const [commissionRuleEditor, setCommissionRuleEditor] = useState(null);
   const [financeCategoryEditor, setFinanceCategoryEditor] = useState(null);
   const [financeTransactionEditor, setFinanceTransactionEditor] = useState(null);
   const [userEditor, setUserEditor] = useState(null);
+  const [userSearch, setUserSearch] = useState("");
+  const [userRole, setUserRole] = useState("office");
   const [settingEditor, setSettingEditor] = useState(null);
   const [orderFilters, setOrderFilters] = useState({
     search: "",
@@ -188,7 +198,7 @@ export function AdminPortal({
     search: "",
     holding: "positive",
   });
-  const activePage = ["cash", "payments"].includes(page) ? "collections" : page;
+  const activePage = !canOpenPage(page) ? "dashboard" : ["cash", "payments"].includes(page) ? "collections" : page;
   const selectedOrder = orders.find((order) => order.id === selectedOrderId);
   const filteredOrders = useMemo(
     () => orders.filter((order) => {
@@ -240,7 +250,10 @@ export function AdminPortal({
     collectionRiders,
     `collections:${collectionFilters.search}|${collectionFilters.holding}`,
   );
-  const usersPagination = usePagination(users, "users");
+  const filteredUsers = users.filter((item) =>
+    (userRole === "all" || (userRole === "office" ? ["super_admin", "manager", "office_staff", "office_admin"].includes(item.role) : item.role === userRole)) &&
+    `${item.name} ${item.email} ${item.phone}`.toLowerCase().includes(userSearch.trim().toLowerCase()));
+  const usersPagination = usePagination(filteredUsers, `users:${userSearch}:${userRole}`);
   const totalCashHeld = riders.reduce((total, rider) => total + Number(rider.cashHeld || 0), 0);
   const currentOperationOrders = orders.filter((order) => !["completed", "failed", "cancelled"].includes(order.status));
   const dashboardPendingOrders = currentOperationOrders.filter((order) => !order.riderId);
@@ -255,7 +268,7 @@ export function AdminPortal({
     [t("office.dashboard.newRequests"), orders.filter((order) => order.status === "pending").length, "box", t("office.dashboard.waitingReview")],
     [t("office.dashboard.activeDeliveries"), orders.filter((order) => activeStatuses.has(order.status)).length, "navigation", t("office.dashboard.liveOperations")],
     [t("office.dashboard.availableRiders"), riders.filter((rider) => rider.status === "available").length, "bike", t("office.dashboard.totalRiders", { count: riders.length })],
-    [t("office.dashboard.cashHeld"), money(totalCashHeld), "wallet", t("office.dashboard.feesWithRiders")],
+    ...(canFinance ? [[t("office.dashboard.cashHeld"), money(totalCashHeld), "wallet", t("office.dashboard.feesWithRiders")]] : []),
   ];
   const navGroups = [
     {
@@ -265,6 +278,7 @@ export function AdminPortal({
         ["orders", "box", t("office.nav.orders")],
         ["notifications", "bell", t("office.nav.alerts"), unreadCount],
         ["collections", "wallet", t("office.nav.collections")],
+        ["expenses", "wallet", t("expense.title")],
         ["tracking", "mapPin", t("office.nav.tracking")],
       ],
     },
@@ -290,6 +304,7 @@ export function AdminPortal({
       ],
     },
   ];
+  const visibleNavGroups = navGroups.map((group) => ({ ...group, items: group.items.filter(([value]) => canOpenPage(value)) })).filter((group) => group.items.length);
   const pageLabel = activePage === "rider-detail"
     ? t("office.nav.riderDetail")
     : navGroups.flatMap((group) => group.items).find(([value]) => value === activePage)?.[2];
@@ -299,7 +314,7 @@ export function AdminPortal({
       <aside className="admin-sidebar glass">
         <Logo appIconUrl={appIconUrl} appName={appName} />
         <nav>
-          {navGroups.map((group) => (
+          {visibleNavGroups.map((group) => (
             <div className="nav-group" key={group.label}>
               <p>{group.label}</p>
               {group.items.map(([value, icon, label, badgeCount = 0]) => (
@@ -329,13 +344,13 @@ export function AdminPortal({
             <button className="btn primary" onClick={() => setOrderEditor({})} type="button"><Icon name="plus" size={16} /> {t("office.action.newDelivery")}</button>
             <SocketStatusBadge status={socketStatus} />
             <button aria-label={t("action.refresh")} className="icon-btn" onClick={onRefresh} title={t("action.refresh")} type="button"><Icon name="refresh" /></button>
-            <LocaleSwitcher compact />
+            <LocaleSwitcher toggle />
             <DayNightToggle onChange={onThemeChange} theme={theme} />
             <button aria-label={t("office.alerts.unread", { count: unreadCount })} className="icon-btn notification-btn" onClick={() => setPage("notifications")} type="button">
               <Icon name="bell" />
               {unreadCount > 0 && <span>{unreadCount > 99 ? "99+" : unreadCount}</span>}
             </button>
-            <AdminProfileMenu onLogout={onLogout} onProfile={() => setPage("profile")} onSettings={() => setPage("settings")} onUsers={() => setPage("users")} user={user} />
+            <AdminProfileMenu canManageUsers={canManageUsers} onLogout={onLogout} onProfile={() => setPage("profile")} onSettings={() => setPage("settings")} onUsers={() => setPage("users")} user={user} />
           </div>
         </header>
         <div className="admin-content">
@@ -366,10 +381,10 @@ export function AdminPortal({
                   <PanelHeading title={t("office.dashboard.attentionNeeded")} eyebrow={t("office.nav.alerts")} />
                   <OperationalAlerts alerts={gpsAlerts} onOpenTracking={() => setPage("tracking")} />
                 </div>
-                <div className="panel glass">
+                {canManageUsers && <div className="panel glass">
                   <PanelHeading title={t("office.dashboard.serverHealth")} eyebrow={t("office.eyebrow.readiness")} />
                   <ServerHealthPanel health={systemHealth} liveSocketStatus={socketStatus} onRefresh={onRefresh} />
-                </div>
+                </div>}
               </section>
             </>
           )}
@@ -377,7 +392,7 @@ export function AdminPortal({
             <section className="reports-layout">
               <div className="panel glass">
                 <PanelHeading title={t("office.dashboard.currentAddresses")} eyebrow={t("office.eyebrow.activePickupShipping")} />
-                <CurrentAddressBoard orders={currentOperationOrders} selectOrder={setSelectedOrderId} />
+                <CurrentAddressBoard orders={currentOperationOrders} riders={riders} selectOrder={setSelectedOrderId} />
               </div>
               <div className="panel glass">
                 <PanelHeading title={t("office.orders.allOrders")} eyebrow={t("office.eyebrow.orderManagement")} action={t("office.action.export")} onAction={() => exportOrdersCsv(filteredOrders, t)} />
@@ -433,16 +448,18 @@ export function AdminPortal({
               users={users}
             />
           )}
-          {activePage === "users" && <UsersAdmin onDelete={removeUser} onEdit={(user) => setUserEditor(user)} onNew={() => setUserEditor({})} pagination={usersPagination} users={usersPagination.items} />}
+          {activePage === "users" && <UsersAdmin onDelete={removeUser} onEdit={(user) => setUserEditor(user)} onNew={() => setUserEditor({})} pagination={usersPagination} users={usersPagination.items} search={userSearch} setSearch={setUserSearch} role={userRole} setRole={setUserRole} />}
           {activePage === "settings" && <SettingsAdmin onDelete={removeSetting} onEdit={(setting) => setSettingEditor(setting)} onNew={() => setSettingEditor({})} onSaveSetting={saveSetting} onUploadAsset={uploadSettingImage} settings={settings} />}
           {activePage === "tracking" && <section className="panel full-map glass"><PanelHeading title={t("office.tracking.title")} eyebrow={t("office.eyebrow.realtimeMap")} /><AdminMap large mapTileUrl={mapTileUrl} onSelectOrder={setSelectedOrderId} orders={currentOperationOrders} riders={riders} /></section>}
+          {activePage === "expenses" && <div className="panel glass"><RiderExpenseLedger office riders={riders} /></div>}
           {activePage === "reports" && <AdminReports orders={orders} reportData={reportData} riders={riders} />}
           {activePage === "profile" && <AdminProfilePage onSave={saveProfile} user={user} />}
-          {!["dashboard", "orders", "notifications", "riders", "rider-detail", "collections", "finance", "customers", "users", "settings", "tracking", "reports", "profile"].includes(activePage) && <AdminPlaceholder page={activePage} />}
+          {!["dashboard", "orders", "notifications", "riders", "rider-detail", "collections", "finance", "expenses", "customers", "users", "settings", "tracking", "reports", "profile"].includes(activePage) && <AdminPlaceholder page={activePage} />}
         </div>
       </main>
       {selectedOrder && (
         <OrderDrawer
+          onSplit={() => setSplitTarget(selectedOrder)}
           close={() => setSelectedOrderId(null)}
           onAssign={() => setAssignmentOrder(selectedOrder)}
           onDelete={() => {
@@ -465,6 +482,7 @@ export function AdminPortal({
           riders={riders}
         />
       )}
+      {splitTarget && <SplitOrderDialog order={splitTarget} onSplit={splitOrder} close={() => setSplitTarget(null)} />}
       {orderEditor && (
         <OrderEditorModal
           close={() => setOrderEditor(null)}
@@ -698,7 +716,7 @@ function ProfileAvatar({ className = "", previewUrl = "", user }) {
     : <span className={`profile-avatar ${className}`}>{userInitials(user)}</span>;
 }
 
-function AdminProfileMenu({ onLogout, onProfile, onSettings, onUsers, user }) {
+function AdminProfileMenu({ canManageUsers, onLogout, onProfile, onSettings, onUsers, user }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const displayName = user?.name || t("office.profile.officeUser");
@@ -717,8 +735,8 @@ function AdminProfileMenu({ onLogout, onProfile, onSettings, onUsers, user }) {
             <div><strong>{displayName}</strong><small>{user?.email || t("office.profile.noEmail")}</small></div>
           </div>
           <button onClick={() => { onProfile?.(); setOpen(false); }} type="button"><Icon name="user" size={15} /> {t("office.nav.profile")}</button>
-          <button onClick={() => { onUsers?.(); setOpen(false); }} type="button"><Icon name="lock" size={15} /> {t("office.profile.userAccounts")}</button>
-          <button onClick={() => { onSettings?.(); setOpen(false); }} type="button"><Icon name="settings" size={15} /> {t("office.nav.settings")}</button>
+          {canManageUsers && <button onClick={() => { onUsers?.(); setOpen(false); }} type="button"><Icon name="lock" size={15} /> {t("office.profile.userAccounts")}</button>}
+          {canManageUsers && <button onClick={() => { onSettings?.(); setOpen(false); }} type="button"><Icon name="settings" size={15} /> {t("office.nav.settings")}</button>}
           <button className="danger" onClick={onLogout} type="button"><Icon name="close" size={15} /> {t("action.signOut")}</button>
         </div>
       )}
@@ -948,25 +966,69 @@ function OrderTable({ onDelete, onEdit, orders, riders, selectOrder }) {
   );
 }
 
-function CurrentAddressBoard({ orders, pendingOnly = false, selectOrder }) {
+function CurrentAddressBoard({ orders, riders = [], pendingOnly = false, selectOrder }) {
   const { t } = useI18n();
   const [view, setView] = useState("pending");
-  const visibleOrders = pendingOnly || view === "pending"
+  const [search, setSearch] = useState("");
+  const [riderId, setRiderId] = useState("all");
+  const [status, setStatus] = useState("all");
+  const query = search.trim().toLocaleLowerCase();
+  const currentOrders = pendingOnly || view === "pending"
     ? orders.filter((order) => !order.riderId)
     : orders;
+  const visibleOrders = currentOrders.filter((order) =>
+    (riderId === "all" || (riderId === "unassigned" ? !order.riderId : String(order.riderId) === riderId)) &&
+    (status === "all" || order.status === status) &&
+    (!query || [
+    order.id, order.client, order.clientPhone, order.creatorAccountName,
+    order.creatorAccountPhone, order.creatorAccountEmail, order.pickupContact,
+    order.pickupPhone, order.pickup, order.receiver, order.receiverPhone, order.destination,
+  ].some((value) => String(value ?? "").toLocaleLowerCase().includes(query))));
 
   return (
     <div className="current-operation-board">
-      {!pendingOnly && <div className="current-operation-toolbar">
-        <div className="segmented current-operation-toggle" role="group" aria-label={t("office.orders.currentView")}>
-          <button aria-pressed={view === "pending"} className={view === "pending" ? "active" : ""} onClick={() => setView("pending")} type="button">
+      <div className="current-operation-toolbar">
+        <div className="search-box current-operation-search">
+          <Icon name="search" size={15} />
+          <input
+            aria-label={t("office.orders.addressSearchPlaceholder")}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("office.orders.addressSearchPlaceholder")}
+            type="search"
+            value={search}
+          />
+        </div>
+        <select
+          aria-label={t("common.rider")}
+          className="current-operation-filter"
+          onChange={(event) => {
+            setRiderId(event.target.value);
+            if (event.target.value !== "all" && event.target.value !== "unassigned") setView("all");
+          }}
+          value={riderId}
+        >
+          <option value="all">{t("office.filter.allRiders")}</option>
+          <option value="unassigned">{t("office.common.unassigned")}</option>
+          {riders.map((rider) => <option key={rider.id} value={rider.id}>{rider.name}</option>)}
+        </select>
+        <select
+          aria-label={t("office.field.status")}
+          className="current-operation-filter"
+          onChange={(event) => setStatus(event.target.value)}
+          value={status}
+        >
+          <option value="all">{t("office.filter.allStatuses")}</option>
+          {["pending", ...activeStatuses].map((value) => <option key={value} value={value}>{t(`status.${value}`)}</option>)}
+        </select>
+        {!pendingOnly && <div className="segmented current-operation-toggle" role="group" aria-label={t("office.orders.currentView")}>
+          <button aria-pressed={view === "pending"} className={view === "pending" ? "active" : ""} onClick={() => { setView("pending"); setRiderId("all"); }} type="button">
             {t("status.pending")}
           </button>
           <button aria-pressed={view === "all"} className={view === "all" ? "active" : ""} onClick={() => setView("all")} type="button">
             {t("office.action.showAll")}
           </button>
-        </div>
-      </div>}
+        </div>}
+      </div>
       <div className="table-wrap">
         <table>
         <thead>
@@ -1001,7 +1063,7 @@ function CurrentAddressBoard({ orders, pendingOnly = false, selectOrder }) {
           })}
           {visibleOrders.length === 0 && (
             <tr>
-              <td colSpan="5"><span className="muted">{t(view === "pending" ? "office.orders.noPendingOrders" : "office.orders.noActiveAddresses")}</span></td>
+              <td colSpan="5"><span className="muted">{t(query || riderId !== "all" || status !== "all" ? "office.orders.noMatches" : pendingOnly || view === "pending" ? "office.orders.noPendingOrders" : "office.orders.noActiveAddresses")}</span></td>
             </tr>
           )}
         </tbody>
@@ -1182,8 +1244,11 @@ function RiderDetailMap({ mapTileUrl, rider }) {
     markerLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     window.setTimeout(() => map.invalidateSize(), 0);
+    const resizeObserver = new ResizeObserver(() => map.invalidateSize());
+    resizeObserver.observe(mapNodeRef.current);
 
     return () => {
+      resizeObserver.disconnect();
       map.remove();
       markerLayerRef.current = null;
       mapRef.current = null;
@@ -1610,7 +1675,7 @@ function FinanceRiderCashList({ onCollect, riders }) {
   );
 }
 
-function UsersAdmin({ onDelete, onEdit, onNew, pagination, users }) {
+function UsersAdmin({ onDelete, onEdit, onNew, pagination, users, search, setSearch, role, setRole }) {
   const { t } = useI18n();
 
   return (
@@ -1618,6 +1683,15 @@ function UsersAdmin({ onDelete, onEdit, onNew, pagination, users }) {
       <div className="panel-heading">
         <div><p className="eyebrow">{t("office.eyebrow.accessControl")}</p><h2>{t("office.nav.users")}</h2></div>
         <button className="btn primary" onClick={onNew} type="button"><Icon name="plus" size={16} /> {t("office.action.addUser")}</button>
+      </div>
+      <p className="muted">{t("office.users.accessHelp")}</p>
+      <div className="filter-toolbar compact">
+        <div className="search-box"><Icon name="search" size={15} /><input aria-label={t("office.users.search")} placeholder={t("office.users.search")} onChange={(event) => setSearch(event.target.value)} value={search} type="search" /></div>
+        <select aria-label={t("office.field.role")} onChange={(event) => setRole(event.target.value)} value={role}>
+          <option value="office">{t("office.users.officeAccounts")}</option>
+          <option value="all">{t("office.users.allAccounts")}</option>
+          {["super_admin", "manager", "office_staff", "office_admin", "client", "rider"].map((value) => <option key={value} value={value}>{t(`role.${value}`)}</option>)}
+        </select>
       </div>
       <div className="table-wrap">
         <table>
@@ -1627,7 +1701,7 @@ function UsersAdmin({ onDelete, onEdit, onNew, pagination, users }) {
               <tr key={user.id}>
                 <td><strong>{user.name}</strong><small>{user.email}</small></td>
                 <td>{user.phone}</td>
-                <td><StatusBadge status={user.role} /></td>
+                <td><span className="status-badge info">{t(`role.${user.role}`)}</span></td>
                 <td>{user.createdAt}</td>
                 <td><CrudActions label={user.name} onDelete={() => onDelete(user.id)} onEdit={() => onEdit(user)} /></td>
               </tr>
@@ -1635,6 +1709,7 @@ function UsersAdmin({ onDelete, onEdit, onNew, pagination, users }) {
           </tbody>
         </table>
       </div>
+      {!users.length && <p className="muted table-empty">{t("office.users.noMatches")}</p>}
       <TablePagination label={t("office.nav.users")} pagination={pagination} />
     </section>
   );
@@ -1876,8 +1951,45 @@ function CrudActions({ label, onDelete, onEdit }) {
   );
 }
 
+function MapResponsivePanel({ children, className, drawer, open, onClose, title }) {
+  const { t } = useI18n();
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!drawer || !dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [drawer, open]);
+
+  if (!drawer) return <div className={className}>{children}</div>;
+
+  return (
+    <dialog
+      aria-label={title}
+      className="tracking-drawer"
+      onCancel={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          const bounds = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
+        }
+      }}
+      onClose={onClose}
+      ref={dialogRef}
+    >
+      <div className="tracking-drawer-heading">
+        <h3>{title}</h3>
+        <button aria-label={t("common.close")} className="icon-btn small" onClick={onClose} type="button"><Icon name="close" size={16} /></button>
+      </div>
+      <div className={className}>{children}</div>
+    </dialog>
+  );
+}
+
 function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], riders }) {
   const { t } = useI18n();
+  const containerRef = useRef(null);
   const mapNodeRef = useRef(null);
   const mapRef = useRef(null);
   const markerLayerRef = useRef(null);
@@ -1887,6 +1999,26 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
     assignment: "all",
   });
   const [selectedRiderId, setSelectedRiderId] = useState("");
+  const [narrow, setNarrow] = useState(() => window.innerWidth <= 1100);
+  const [drawer, setDrawer] = useState("");
+
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      setNarrow(entry.contentRect.width < 900);
+    });
+    if (containerRef.current) observer.observe(containerRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const observer = new ResizeObserver(() => mapRef.current?.invalidateSize());
+    if (mapNodeRef.current) observer.observe(mapNodeRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!narrow) setDrawer("");
+  }, [narrow]);
 
   const activeOrderCount = (rider) => orders.filter((order) => (
     order.riderId === rider.id || String(order.riderApiId || "") === String(rider._apiId || "")
@@ -1972,7 +2104,10 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
         offset: [0, -14],
         opacity: 0.94,
       });
-      marker.on("click", () => setSelectedRiderId(rider.id));
+      marker.on("click", () => {
+        setSelectedRiderId(rider.id);
+        if (large && narrow) setDrawer("details");
+      });
       marker.addTo(markerLayer);
     });
 
@@ -1985,7 +2120,7 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
     }
 
     window.setTimeout(() => map.invalidateSize(), 0);
-  }, [locatedRiders, selectedRider?.id, t]);
+  }, [locatedRiders, selectedRider?.id, t, large, narrow]);
 
   useEffect(() => {
     if (selectedRiderId && !visibleRiders.some((rider) => rider.id === selectedRiderId)) {
@@ -1996,21 +2131,27 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
   const updateFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
 
   return (
-    <div className={`admin-map ${large ? "large" : ""}`}>
+    <div className={`admin-map ${large ? "large" : ""} ${large && narrow ? "map-narrow" : ""}`} ref={containerRef}>
+      {large && narrow && (
+        <div className="tracking-map-actions">
+          <button aria-haspopup="dialog" aria-expanded={drawer === "filters"} className="btn secondary" onClick={() => setDrawer("filters")} type="button"><Icon name="filter" size={14} /> {t("office.action.filters")}</button>
+          <button aria-haspopup="dialog" aria-expanded={drawer === "details"} className="btn secondary" onClick={() => setDrawer("details")} type="button"><Icon name="navigation" size={14} /> {t("office.map.riderDetails")} <small>{visibleRiders.length}</small></button>
+        </div>
+      )}
       {large && (
-        <div className="map-toolbar">
-          <div className="search-box"><Icon name="search" size={16} /><input onChange={(event) => updateFilter("search", event.target.value)} placeholder={t("office.riders.searchPlaceholder")} value={filters.search} /></div>
-          <select onChange={(event) => updateFilter("status", event.target.value)} value={filters.status}>
+        <MapResponsivePanel className="map-toolbar" drawer={narrow} open={drawer === "filters"} onClose={() => setDrawer("")} title={t("office.action.filters")}>
+          <div className="search-box"><Icon name="search" size={16} /><input aria-label={t("office.riders.searchPlaceholder")} onChange={(event) => updateFilter("search", event.target.value)} placeholder={t("office.riders.searchPlaceholder")} value={filters.search} /></div>
+          <select aria-label={t("office.field.status")} onChange={(event) => updateFilter("status", event.target.value)} value={filters.status}>
             <option value="working">{t("office.filter.workingRiders")}</option>
             <option value="all">{t("office.filter.allRiders")}</option>
             {["available", "online", "busy", "on_break", "offline", "suspended"].map((status) => <option key={status} value={status}>{t(`status.${status}`)}</option>)}
           </select>
-          <select onChange={(event) => updateFilter("assignment", event.target.value)} value={filters.assignment}>
+          <select aria-label={t("office.eyebrow.riderAssignment")} onChange={(event) => updateFilter("assignment", event.target.value)} value={filters.assignment}>
             <option value="all">{t("office.filter.allAssignments")}</option>
             <option value="assigned">{t("office.filter.hasAssignment")}</option>
             <option value="unassigned">{t("office.filter.noAssignment")}</option>
           </select>
-        </div>
+        </MapResponsivePanel>
       )}
       <div className="admin-map-canvas-wrap">
         <div className="admin-map-canvas" ref={mapNodeRef} />
@@ -2021,7 +2162,7 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
           <span><i className="stale" /> {t("office.gps.freshness.stale")}</span>
         </div>
       </div>
-      <aside className={`map-detail-panel ${large ? "" : "compact"}`}>
+      <MapResponsivePanel className={`map-detail-panel ${large ? "" : "compact"}`} drawer={large && narrow} open={drawer === "details"} onClose={() => setDrawer("")} title={t("office.map.riderDetails")}>
         <div className="map-stat-grid">
           <div><small>{t("office.map.visible")}</small><strong>{visibleRiders.length}</strong></div>
           <div><small>{t("office.map.located")}</small><strong>{locatedRiders.length}</strong></div>
@@ -2049,7 +2190,7 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
             {large && (
               <div className="map-order-list">
                 {selectedOrders.map((order) => (
-                  <button key={order.id} onClick={() => onSelectOrder?.(order.id)} type="button">
+                  <button key={order.id} onClick={() => { setDrawer(""); onSelectOrder?.(order.id); }} type="button">
                     <span><strong>{order.id}</strong><small>{t("office.map.route", { pickup: order.pickup, destination: order.destination })}</small></span>
                     <StatusBadge status={order.status} />
                   </button>
@@ -2061,12 +2202,12 @@ function AdminMap({ large = false, mapTileUrl, onSelectOrder, orders = [], rider
         ) : (
           <p className="map-empty-detail">{t("office.riderDetail.noSelection")}</p>
         )}
-      </aside>
+      </MapResponsivePanel>
     </div>
   );
 }
 
-function OrderDrawer({ order, riders, close, onAssign, onDelete, onEdit }) {
+function OrderDrawer({ order, riders, close, onAssign, onDelete, onEdit, onSplit }) {
   const { t } = useI18n();
   const rider = riders.find((item) => item.id === order.riderId);
   const creator = formatOrderCreator(order, t);
@@ -2074,6 +2215,8 @@ function OrderDrawer({ order, riders, close, onAssign, onDelete, onEdit }) {
     <aside className="drawer glass">
       <div className="drawer-header"><div><p className="eyebrow">{t("office.eyebrow.orderDetail")}</p><h2>{order.id}</h2></div><button aria-label={t("common.close")} className="icon-btn" onClick={close} type="button"><Icon name="close" /></button></div>
       <div className="order-detail-badges">
+        {order.splitFromCode && <small>{t("split.from")} {order.splitFromCode}</small>}
+        {canSplitOrder(order) && <button className="btn secondary" onClick={onSplit} type="button">{t("split.title")}</button>}
         <StatusBadge status={order.status} />
         {order.important && <span className="important-order-badge">{t("office.common.important")}</span>}
       </div>
@@ -2464,68 +2607,7 @@ function RiderEditorModal({ close, onSave, rider }) {
 }
 
 function RiderSettlementModal({ close, onSave, rider }) {
-  const { t } = useI18n();
-  const [form, setForm] = useState({
-    amount: rider.cashHeld || 0,
-    riderOilCost: "",
-    paymentMethod: "cash",
-    note: "",
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
-  const update = (key, value) => {
-    setError("");
-    setForm((current) => ({ ...current, [key]: value }));
-  };
-
-  return (
-    <div className="modal-backdrop">
-      <form
-        className="operation-modal compact glass"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          setSubmitting(true);
-          setError("");
-
-          try {
-            await onSave(form);
-          } catch (settlementError) {
-            setError(
-              settlementError?.payload?.message ||
-              Object.values(settlementError?.payload?.errors || {})?.[0]?.[0] ||
-              settlementError?.message ||
-              t("office.settlement.collectError"),
-            );
-          } finally {
-            setSubmitting(false);
-          }
-        }}
-      >
-        <div className="drawer-header">
-          <div><p className="eyebrow">{t("office.eyebrow.riderSettlement")}</p><h2>{t("office.settlement.collectHeldFees")}</h2></div>
-          <button aria-label={t("common.close")} className="icon-btn" onClick={close} type="button"><Icon name="close" /></button>
-        </div>
-        <div className="settlement-summary glass">
-          <span><Icon name="wallet" size={18} /></span>
-          <div><small>{t("common.rider")}</small><strong>{rider.name}</strong></div>
-          <div><small>{t("office.settlement.currentlyHeld")}</small><strong>{money(rider.cashHeld)}</strong></div>
-        </div>
-        <div className="crud-grid">
-          <CrudField inputMode="numeric" label={t("office.field.amountCollected")} onChange={(value) => update("amount", value)} required value={form.amount} />
-          <CrudField inputMode="numeric" label={t("office.field.riderOilCost")} onChange={(value) => update("riderOilCost", value)} value={form.riderOilCost} />
-          <CrudSelect label={t("office.field.paymentMethod")} onChange={(value) => update("paymentMethod", value)} options={["cash", "mobile_banking", "bank_transfer", "other"].map((method) => [method, t(`office.paymentMethod.${method}`)])} value={form.paymentMethod} />
-          <CrudField className="span-2" label={t("office.field.settlementNote")} onChange={(value) => update("note", value)} value={form.note} />
-          {error && <p className="auth-error span-2">{error}</p>}
-        </div>
-        <div className="modal-actions">
-          <button className="btn secondary" onClick={close} type="button">{t("action.cancel")}</button>
-          <button className="btn primary" disabled={submitting || Number(form.amount || 0) <= 0} type="submit">
-            {submitting ? t("common.saving") : t("office.action.collectFees")}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
+  return <RiderCollectionDialog close={close} onSave={onSave} rider={rider} />;
 }
 
 function FinanceCategoryModal({ category, close, onSave }) {
@@ -2626,7 +2708,7 @@ function UserEditorModal({ close, onSave, user }) {
     name: user.name || "",
     email: user.email || "",
     phone: user.phone || "",
-    role: user.role || "client",
+    role: user.role || "office_staff",
     password: "",
   });
   const [submitting, setSubmitting] = useState(false);
@@ -2637,7 +2719,7 @@ function UserEditorModal({ close, onSave, user }) {
       <CrudField label={t("office.field.name")} onChange={(value) => update("name", value)} required value={form.name} />
       <CrudField label={t("office.field.email")} onChange={(value) => update("email", value)} required value={form.email} />
       <CrudField label={t("office.field.phone")} onChange={(value) => update("phone", value)} required value={form.phone} />
-      <CrudSelect label={t("office.field.role")} onChange={(value) => update("role", value)} options={["client", "rider", "office_admin", "super_admin"].map((role) => [role, t(`role.${role}`)])} value={form.role} />
+      <CrudSelect label={t("office.field.role")} onChange={(value) => update("role", value)} options={["office_staff", "manager", "super_admin", "office_admin", "client", "rider"].map((role) => [role, t(`role.${role}`)])} value={form.role} />
       <CrudField className="span-2" label={form._apiId ? t("office.field.newPassword") : t("office.field.password")} onChange={(value) => update("password", value)} required={!form._apiId} type="password" value={form.password} />
     </CrudModal>
   );

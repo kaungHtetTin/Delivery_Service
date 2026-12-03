@@ -1500,7 +1500,7 @@ class DeliveryOrderApiTest extends TestCase
             'platform' => 'web',
             'last_seen_at' => now(),
         ]);
-        $this->actingAsRole(User::ROLE_OFFICE_ADMIN);
+        $this->actingAsRole(User::ROLE_SUPER_ADMIN);
 
         $this->getJson('/api/system/health')
             ->assertOk()
@@ -1515,7 +1515,7 @@ class DeliveryOrderApiTest extends TestCase
 
     public function test_office_can_view_admin_logs()
     {
-        $this->actingAsRole(User::ROLE_OFFICE_ADMIN);
+        $this->actingAsRole(User::ROLE_SUPER_ADMIN);
 
         AdminLog::create([
             'action' => 'payment_reviewed',
@@ -1814,7 +1814,7 @@ class DeliveryOrderApiTest extends TestCase
 
     public function test_office_can_manage_users_customers_and_shops()
     {
-        $this->actingAsRole(User::ROLE_OFFICE_ADMIN);
+        $this->actingAsRole(User::ROLE_SUPER_ADMIN);
 
         $userResponse = $this->postJson('/api/users', [
             'name' => 'Managed Client',
@@ -1909,7 +1909,7 @@ class DeliveryOrderApiTest extends TestCase
 
     public function test_office_can_manage_settings()
     {
-        $this->actingAsRole(User::ROLE_OFFICE_ADMIN);
+        $this->actingAsRole(User::ROLE_SUPER_ADMIN);
 
         $settingResponse = $this->postJson('/api/settings', [
             'key' => 'brand_color',
@@ -1949,7 +1949,7 @@ class DeliveryOrderApiTest extends TestCase
     public function test_office_can_upload_application_icon_and_favicon_settings()
     {
         Storage::fake('public');
-        $this->actingAsRole(User::ROLE_OFFICE_ADMIN);
+        $this->actingAsRole(User::ROLE_SUPER_ADMIN);
 
         $iconResponse = $this->post('/api/settings/assets', [
             'key' => 'app_icon',
@@ -2126,7 +2126,7 @@ class DeliveryOrderApiTest extends TestCase
         $this->getJson('/api/client/profile')
             ->assertForbidden()
             ->assertJsonPath('message', 'This action is not available for your role.');
-        $this->getJson('/api/users')->assertOk();
+        $this->getJson('/api/users')->assertForbidden();
 
         $this->assertTrue($client->hasAnyRole([User::ROLE_CLIENT]));
         $this->assertTrue($rider->hasAnyRole([User::ROLE_RIDER]));
@@ -2647,7 +2647,7 @@ class DeliveryOrderApiTest extends TestCase
             'user_agent' => 'Feature test',
             'last_seen_at' => now(),
         ]);
-        $this->actingAsRole(User::ROLE_OFFICE_ADMIN);
+        $this->actingAsRole(User::ROLE_SUPER_ADMIN);
 
         $logFile = storage_path('logs/laravel-push-test.log');
         File::ensureDirectoryExists(dirname($logFile));
@@ -2734,7 +2734,7 @@ class DeliveryOrderApiTest extends TestCase
             'email' => 'broadcast-rider@example.test',
             'role' => User::ROLE_RIDER,
         ]);
-        $office = $this->actingAsRole(User::ROLE_OFFICE_ADMIN);
+        $office = $this->actingAsRole(User::ROLE_SUPER_ADMIN);
 
         $this->postJson('/api/notifications/broadcast', [
             'audience' => 'clients',

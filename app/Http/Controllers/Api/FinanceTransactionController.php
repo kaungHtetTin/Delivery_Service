@@ -48,6 +48,7 @@ class FinanceTransactionController extends Controller
 
     public function update(Request $request, FinanceTransaction $transaction): JsonResponse
     {
+        abort_if(in_array($transaction->reference_type, [\App\Models\RiderExpense::class, \App\Models\RiderSettlement::class], true), 422, 'Approved collection ledger entries cannot be edited.');
         $validated = $this->validated($request, $transaction);
         $validated['updated_by'] = $request->user()?->id;
         $previous = $transaction->only(array_keys($validated));
@@ -71,6 +72,7 @@ class FinanceTransactionController extends Controller
 
     public function destroy(Request $request, FinanceTransaction $transaction): JsonResponse
     {
+        abort_if(in_array($transaction->reference_type, [\App\Models\RiderExpense::class, \App\Models\RiderSettlement::class], true), 422, 'Approved collection ledger entries cannot be deleted.');
         $snapshot = $transaction->only(['type', 'category_id', 'amount', 'payment_method', 'transaction_date', 'reference_type', 'reference_id']);
         $id = $transaction->id;
         $transaction->delete();

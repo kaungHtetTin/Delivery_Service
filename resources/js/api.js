@@ -326,6 +326,10 @@ export async function removePushSubscription(token) {
 export function mapOrder(order) {
   return {
     _apiId: order.id,
+    splitFromCode: order.split_from_code || "",
+    splitVersion: Number(order.split_version || 0),
+    productValue: Number(order.product_value || 0),
+    canSplit: order.payment_status === "unpaid" && Number(order.prepaid_amount || 0) === 0 && !(order.payments?.length) && !order.cash_collection,
     id: order.code,
     createdDate: order.created_at ? dateInputValue(order.created_at) : "",
     createdAt: order.created_at ? new Date(order.created_at).toLocaleString() : "Just now",
@@ -352,6 +356,8 @@ export function mapOrder(order) {
     fragile: order.is_fragile,
     important: Boolean(order.is_important),
     note: order.client_note || order.special_handling_note || "",
+    clientNote: order.client_note || "",
+    internalNote: order.internal_note || "",
     status: order.status,
     paymentStatus: order.payment_status,
     paymentMethod: paymentMethodLabels[order.delivery_fee_payment_method] || humanize(order.delivery_fee_payment_method),
@@ -591,6 +597,11 @@ export function mapRider(rider) {
 
 export async function fetchOrders() {
   return requestAllPages("/delivery-orders", mapOrder);
+}
+
+export async function splitDeliveryOrder(order, payload) {
+  const response = await request(`/delivery-orders/${order._apiId}/split`, { method: "POST", body: JSON.stringify(payload) });
+  return response.orders.map(mapOrder);
 }
 
 export async function updateDeliveryOrder(order) {
@@ -864,6 +875,11 @@ export async function collectRiderHeldFees(rider, payload) {
       payment_method: payload.paymentMethod || "cash",
       rider_oil_cost: Number(payload.riderOilCost || 0),
       note: payload.note || null,
+        request_key: payload.requestKey,
+        expense_ids: payload.expenseIds || [],
+        expense_versions: payload.expenseVersions || {},
+        expected_net_amount: payload.expectedNetAmount,
+        expected_cash_held: payload.expectedCashHeld,
     }),
   });
 
@@ -873,6 +889,24 @@ export async function collectRiderHeldFees(rider, payload) {
     financeTransaction: response.finance_transaction ? mapFinanceTransaction(response.finance_transaction) : null,
     riderOilTransaction: response.rider_oil_transaction ? mapFinanceTransaction(response.rider_oil_transaction) : null,
   };
+}
+
+export function fetchRiderExpenses({ office = false, riderId = "", status = "", page = 1, perPage = 25 } = {}) {
+  const query = new URLSearchParams({ page, per_page: perPage });
+  if (riderId) query.set("rider_id", riderId);
+  if (status) query.set("status", status);
+  return request(`/${office ? "rider-expenses" : "rider/expenses"}?${query}`);
+}
+
+export function saveRiderExpense(expense, requestKey) {
+  return request(`/rider/expenses${expense.id ? `/${expense.id}` : ""}`, {
+    method: expense.id ? "PATCH" : "POST",
+    body: JSON.stringify({ expense_date: expense.expense_date, category: expense.category, description: expense.description, amount: expense.amount, ...(expense.id ? { version: expense.version } : { request_key: requestKey }) }),
+  });
+}
+
+export function reviewRiderExpense(expense, status, note = "") {
+  return request(`/rider-expenses/${expense.id}/review`, { method: "PATCH", body: JSON.stringify({ status, review_note: note, version: expense.version }) });
 }
 
 export async function fetchFinanceCategories() {

@@ -231,7 +231,7 @@ class PaymentController extends Controller
         $payment->loadMissing('deliveryOrder');
 
         User::query()
-            ->whereIn('role', [User::ROLE_OFFICE_ADMIN, User::ROLE_SUPER_ADMIN])
+            ->whereIn('role', [User::ROLE_OFFICE_ADMIN, User::ROLE_SUPER_ADMIN, User::ROLE_MANAGER])
             ->get()
             ->each(fn (User $user) => $user->notify(new OrderActivityNotification(
                 $payment->deliveryOrder,

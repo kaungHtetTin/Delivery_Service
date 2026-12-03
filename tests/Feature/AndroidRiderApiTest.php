@@ -115,6 +115,25 @@ class AndroidRiderApiTest extends TestCase
             ->assertJsonPath('app_config.socket_auth_configured', false);
     }
 
+    public function test_android_assigned_job_exposes_client_and_internal_notes(): void
+    {
+        [, $rider] = $this->actingAsAndroidRider();
+        $order = $this->createOrder([
+            'status' => 'rider_assigned',
+            'rider_id' => $rider->id,
+            'client_note' => "Call before arrival.\nUse the side entrance.",
+            'internal_note' => 'Collect the package at reception.',
+        ]);
+
+        $this->getJson("/api/android/rider/jobs/{$order->id}")
+            ->assertOk()
+            ->assertJsonPath('client_note', $order->client_note)
+            ->assertJsonPath('internal_note', $order->internal_note);
+        $this->getJson('/api/android/rider/jobs?scope=active')
+            ->assertOk()
+            ->assertJsonPath('data.0.internal_note', $order->internal_note);
+    }
+
     public function test_android_rider_can_progress_assigned_job_and_complete_cash_collection(): void
     {
         [$user, $rider] = $this->actingAsAndroidRider();

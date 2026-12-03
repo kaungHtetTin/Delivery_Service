@@ -9,13 +9,15 @@ The Android rider app should match the current rider webapp behavior: jobs, hist
 Use the Laravel API base URL for all REST calls.
 
 ```text
-Production API base URL: https://your-domain.com/api
+Production API base URL: https://www.top1delivery.com/public/api
 Local API base URL:      http://10.0.2.2/delivery/public/api
 Socket URL:             returned by app_config.socket_url
 Socket path:            /socket.io
 ```
 
 For Android emulator, `10.0.2.2` points to the host machine. For a real device on the same network, use your computer LAN IP or deployed HTTPS domain.
+
+The Android build defaults to the production URL above. Override it only for an intentional environment change with the Gradle property `FLOWDROP_API_BASE_URL`. Accounts must belong to the selected server; Android rider login requires a rider account rather than an office account. `LiveServerConnectionTest` checks HTTPS and authentication validation from Android without submitting account credentials or creating tokens.
 
 ## Authentication
 

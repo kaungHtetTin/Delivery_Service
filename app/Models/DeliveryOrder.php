@@ -46,6 +46,8 @@ class DeliveryOrder extends Model
     ];
 
     protected $fillable = [
+        'split_from_code',
+        'split_version',
         'code',
         'client_user_id',
         'customer_id',

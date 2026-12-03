@@ -844,7 +844,7 @@ class DeliveryOrderController extends Controller
     private function notifyOffice(DeliveryOrder $order, string $kind, string $title, string $body, array $meta = []): void
     {
         User::query()
-            ->whereIn('role', [User::ROLE_OFFICE_ADMIN, User::ROLE_SUPER_ADMIN])
+            ->whereIn('role', [User::ROLE_OFFICE_ADMIN, User::ROLE_SUPER_ADMIN, User::ROLE_MANAGER, User::ROLE_OFFICE_STAFF])
             ->get()
             ->each(fn (User $user) => $user->notify(new OrderActivityNotification($order, $kind, $title, $body, $meta)));
     }

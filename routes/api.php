@@ -38,6 +38,19 @@ use App\Http\Controllers\Api\UserProfileController;
 */
 
 Route::post('auth/token', [AuthController::class, 'token']);
+Route::middleware(['auth:sanctum', 'role:rider'])->group(function () {
+    Route::get('rider/expenses', [\App\Http\Controllers\Api\RiderExpenseController::class, 'index']);
+    Route::post('rider/expenses', [\App\Http\Controllers\Api\RiderExpenseController::class, 'store']);
+    Route::patch('rider/expenses/{expense}', [\App\Http\Controllers\Api\RiderExpenseController::class, 'update']);
+});
+Route::middleware(['auth:sanctum', 'role:super_admin,manager,office_admin'])->group(function () {
+    Route::get('rider-expenses', [\App\Http\Controllers\Api\RiderExpenseController::class, 'index']);
+    Route::patch('rider-expenses/{expense}/review', [\App\Http\Controllers\Api\RiderExpenseController::class, 'review']);
+});
+Route::post('delivery-orders/{deliveryOrder}/split', [\App\Http\Controllers\Api\OrderSplitController::class, 'store'])
+    ->middleware(['auth:sanctum', 'role:rider,office_admin,super_admin,manager,office_staff']);
+Route::post('android/rider/jobs/{deliveryOrder}/split', [\App\Http\Controllers\Api\OrderSplitController::class, 'store'])
+    ->middleware(['auth:sanctum', 'role:rider']);
 Route::post('auth/register', [AuthController::class, 'register']);
 Route::post('android/rider/auth/token', [AndroidRiderAuthController::class, 'token']);
 Route::get('settings/public', [SystemSettingController::class, 'publicIndex']);
@@ -74,17 +87,17 @@ Route::middleware(['auth:sanctum', 'role:client'])->group(function () {
 Route::apiResource('delivery-orders', DeliveryOrderController::class)
     ->only(['store', 'show']);
 
-Route::middleware(['auth:sanctum', 'role:client,rider,office_admin,super_admin'])->group(function () {
+Route::middleware(['auth:sanctum', 'role:client,rider,office_admin,super_admin,manager,office_staff'])->group(function () {
     Route::get('delivery-orders', [DeliveryOrderController::class, 'index'])
         ->name('delivery-orders.index');
 });
 
-Route::middleware(['auth:sanctum', 'role:client,office_admin,super_admin'])->group(function () {
+Route::middleware(['auth:sanctum', 'role:client,office_admin,super_admin,manager,office_staff'])->group(function () {
     Route::patch('delivery-orders/{deliveryOrder}', [DeliveryOrderController::class, 'update']);
     Route::delete('delivery-orders/{deliveryOrder}', [DeliveryOrderController::class, 'destroy']);
 });
 
-Route::middleware(['auth:sanctum', 'role:office_admin,super_admin'])->group(function () {
+Route::middleware(['auth:sanctum', 'role:office_admin,super_admin,manager,office_staff'])->group(function () {
     Route::post('notifications/broadcast', [NotificationController::class, 'broadcast']);
     Route::get('notifications/push-logs', [NotificationController::class, 'pushLogs']);
     Route::post('delivery-orders/{deliveryOrder}/assign', [DeliveryOrderController::class, 'assign']);
@@ -119,7 +132,7 @@ Route::middleware(['auth:sanctum', 'role:office_admin,super_admin'])->group(func
     Route::delete('riders/{rider}', [RiderController::class, 'destroy']);
 });
 
-Route::middleware(['auth:sanctum', 'role:rider,office_admin,super_admin'])->group(function () {
+Route::middleware(['auth:sanctum', 'role:rider,office_admin,super_admin,manager,office_staff'])->group(function () {
     Route::patch('delivery-orders/{deliveryOrder}/status', [DeliveryOrderController::class, 'updateStatus']);
     Route::get('riders', [RiderController::class, 'index']);
     Route::get('riders/{rider}/assignments', [RiderController::class, 'assignments']);

@@ -2,6 +2,31 @@
 
 This document defines the native Android rider app UI and UX. The goal is to match the current rider webapp as closely as possible while implementing it with Android Java and XML.
 
+## Native expense update — 2026-12-03
+
+- The Jobs expense shortcut sits below the Active Jobs / Cash Held metrics. Jobs and Account use the same compact wallet-and-chevron row, labelled Expenses.
+- Native expense history uses `SwipeRefreshLayout` for page refresh; do not add a separate Refresh button. Pulling down resets the feed to page one and updates the summary. The Back toolbar, 16dp content inset and 600dp large-window cap remain native.
+- Status selection resets the feed and sends `status` to `/rider/expenses`. Scrolling near the bottom requests the next page and appends unique expense IDs. Loading and retry appear below the list; failed requests retain loaded items and require Retry or a new swipe. Responses from an earlier filter or dismissed screen are ignored.
+- Expense cards use compact spacing, an accessible 48dp icon-only Edit at the top right, and the amount at the bottom right. Settled entries remain locked. Add and Edit retain the keyboard-safe native dialog and existing submission retry keys.
+
+The Android project's `ExpenseFeedTest` verifies append/deduplication, retry, swipe reset, stale status responses and Edit/amount placement with fake API responses. Native layout checks include English, a 320dp Myanmar window with 1.3 font scale, and a 640×360dp dark landscape window. Screenshots are saved in the Android project's `build/native-expense-review` directory.
+
+## Native layout update — 2026-12-02
+
+The native project is at `C:/Users/Hp/AndroidStudioProjects/Delivery`.
+
+- Expense history, expense entry and split delivery use shared native screen chrome (`RiderScreen`) with a Back toolbar, scrolling content and compact Material actions. Phone screens fill the window; larger windows cap these forms at 600dp. Fixed percentage-height popups have been removed from these workflows.
+- Expense history has aligned summary tiles with a shared currency label, readable status chips and an Add icon. The refresh and pagination controls described in this original update are superseded by the 2026-12-03 expense update above. Entry uses outlined fields, a date picker and a category dropdown.
+- Split delivery expands one destination when another is added, retains editable original details, and groups optional package values. Review uses a card per independent destination. Edit and Confirm remain accessible at the bottom. Existing split amounts, version checks and retry keys are preserved.
+- The main app bar uses a connection indicator with an accessible status description and tooltip. The brand stays on one line instead of being squeezed by a long translated connection label. Theme and notification controls have 48dp touch targets.
+- Split and Transfer remain on one line with icons. Order references have their own space above the status. Contact calls and client/internal notes remain present.
+- Login removes the decorative login banner and sample credentials, uses a password visibility toggle, and fits the tested portrait and landscape viewports without initial scrolling. A scroll container handles the keyboard and reduced available height.
+- System bars, cutouts and keyboard insets are handled explicitly. In very short windows the form toolbar collapses while the keyboard is open to retain space for input and actions. Dark mode uses contrasting text on primary buttons and the product palette for Material controls.
+
+Validation uses attached Android windows and the real keyboard through `NativeLayoutTest`, in addition to expense/split retry tests and contact rendering checks. Coverage includes a 320dp-wide phone at 1.3 font scale in Myanmar, an English phone, dark mode, and a 640×360dp landscape window. Screenshots are saved under the Android project's `build/contact-previews` and `build/ui-review-2026-12-02` directories. These tests use fake API responses and do not create production expenses or orders.
+
+Build the installable debug APK with `gradlew.bat :app:assembleDebug`; the output is `app/build/outputs/apk/debug/app-debug.apk`. Unit tests and lint are run separately from emulator instrumentation. This UI update does not deploy the Laravel API.
+
 Use this together with:
 
 - `docs/android-rider-api.md`

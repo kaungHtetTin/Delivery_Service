@@ -1,4 +1,6 @@
 const paths = {
+  edit: "m16 3 5 5-12 12-6 1 1-6L16 3Zm-2 2 5 5M4 15l5 5",
+  split: "M12 21v-8m0 0L5 6m0 0v5M5 6h5m2 7 7-7m0 0h-5m5 0v5",
   home: "M3 11.5 12 4l9 7.5M5.5 10v9h13v-9M9 19v-5h6v5",
   box: "m4 7 8-4 8 4-8 4-8-4Zm0 0v10l8 4 8-4V7m-8 4v10",
   plus: "M12 5v14m-7-7h14",

@@ -14,6 +14,10 @@ class RiderSettlement extends Model
         'rider_id',
         'collected_by',
         'amount',
+        'expense_total',
+        'net_amount',
+        'request_key',
+        'request_hash',
         'payment_method',
         'rider_oil_cost',
         'cash_held_before',
@@ -23,6 +27,8 @@ class RiderSettlement extends Model
     ];
 
     protected $casts = [
+        'expense_total' => 'decimal:2',
+        'net_amount' => 'decimal:2',
         'amount' => 'decimal:2',
         'rider_oil_cost' => 'decimal:2',
         'cash_held_before' => 'decimal:2',
@@ -34,6 +40,9 @@ class RiderSettlement extends Model
     {
         return $this->belongsTo(Rider::class);
     }
+
+    protected $hidden = ['request_key', 'request_hash'];
+    public function expenses() { return $this->hasMany(RiderExpense::class); }
 
     public function collector(): BelongsTo
     {

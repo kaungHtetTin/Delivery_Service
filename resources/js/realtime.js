@@ -156,7 +156,7 @@ function socketRole(role) {
     return role;
   }
 
-  if (role === "office_admin" || role === "super_admin") {
+  if (role === "office_admin" || role === "super_admin" || role === "manager") {
     return "office";
   }
 

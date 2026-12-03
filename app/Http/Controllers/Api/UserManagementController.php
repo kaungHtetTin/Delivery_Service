@@ -50,6 +50,10 @@ class UserManagementController extends Controller
     {
         $validated = $request->validate($this->rules($user));
 
+        if ($user->role === User::ROLE_SUPER_ADMIN && isset($validated['role']) && $validated['role'] !== User::ROLE_SUPER_ADMIN) {
+            abort_if($request->user()->is($user) || User::where('role', User::ROLE_SUPER_ADMIN)->count() <= 1, 422, 'You cannot demote yourself or the last business owner.');
+        }
+
         if (array_key_exists('password', $validated) && $validated['password']) {
             $validated['password'] = Hash::make($validated['password']);
         } else {
@@ -58,6 +62,9 @@ class UserManagementController extends Controller
 
         $previous = $user->only(array_keys($validated));
         $user->update($validated);
+        if (isset($validated['password']) || isset($validated['role']) && $previous['role'] !== $validated['role']) {
+            $user->tokens()->delete();
+        }
         $this->log($request, 'user_updated', $user, ['previous' => $previous, 'current' => $validated]);
 
         return response()->json($user->fresh());
@@ -70,6 +77,8 @@ class UserManagementController extends Controller
         }
 
         $snapshot = $user->only(['name', 'email', 'phone', 'role']);
+        abort_if($user->role === User::ROLE_SUPER_ADMIN && User::where('role', User::ROLE_SUPER_ADMIN)->count() <= 1, 422, 'The last business owner cannot be deleted.');
+        $user->tokens()->delete();
         $id = $user->id;
         $user->delete();
 
@@ -96,6 +105,8 @@ class UserManagementController extends Controller
                 User::ROLE_RIDER,
                 User::ROLE_OFFICE_ADMIN,
                 User::ROLE_SUPER_ADMIN,
+                User::ROLE_MANAGER,
+                User::ROLE_OFFICE_STAFF,
             ])],
             'password' => [$user ? 'nullable' : 'required', 'string', 'min:8'],
         ];
@@ -103,6 +114,7 @@ class UserManagementController extends Controller
 
     private function log(Request $request, string $action, User $user, array $metadata): void
     {
+        unset($metadata['password'], $metadata['previous']['password'], $metadata['current']['password']);
         AdminLog::create([
             'action' => $action,
             'subject_type' => User::class,

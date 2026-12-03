@@ -43,7 +43,7 @@ class BroadcastPushNotification extends Notification
     {
         $link = match ($notifiable->role ?? null) {
             'rider' => url('/rider'),
-            'office_admin', 'super_admin' => url('/office'),
+            'office_admin', 'super_admin', 'manager', 'office_staff' => url('/office'),
             default => url('/client'),
         };
 

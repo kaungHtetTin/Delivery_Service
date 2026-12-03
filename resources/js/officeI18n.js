@@ -1,6 +1,13 @@
 const group = (namespace, rows) => rows.map(([key, en, my]) => [`office.${namespace}.${key}`, en, my]);
 
 const phrases = [
+  ...group("users", [
+    ["search", "Search name, email or phone...", "အမည်၊ အီးမေးလ် သို့မဟုတ် ဖုန်း ရှာရန်..."],
+    ["officeAccounts", "Office accounts", "ရုံးအကောင့်များ"],
+    ["allAccounts", "All accounts", "အကောင့်အားလုံး"],
+    ["noMatches", "No matching accounts.", "ကိုက်ညီသောအကောင့် မရှိပါ။"],
+    ["accessHelp", "Super Admin: full access and account management. Manager: operations and finance. Office Staff: orders and tracking; no financial reports, collections or account administration.", "Super Admin: အကောင့်စီမံခန့်ခွဲမှုနှင့် လုပ်ပိုင်ခွင့်အားလုံး။ Manager: လုပ်ငန်းနှင့် ဘဏ္ဍာရေး။ ရုံးဝန်ထမ်း: အော်ဒါနှင့် ခြေရာခံခြင်း၊ ဘဏ္ဍာရေးအစီရင်ခံစာ၊ ငွေကောက်ခံမှုနှင့် အကောင့်စီမံခန့်ခွဲမှု မပါဝင်ပါ။"],
+  ]),
   ...group("action", [
     ["addCategory", "Add category", "အမျိုးအစား ထည့်မည်"],
     ["addClient", "Add client", "Client ထည့်မည်"],
@@ -241,7 +248,11 @@ const phrases = [
     ["today", "Today", "ယနေ့"],
     ["workingRiders", "Working riders", "အလုပ်လုပ်နေသော Rider များ"],
   ]),
+  ...group("map", [
+    ["riderDetails", "Rider details", "Rider အသေးစိတ်"],
+  ]),
   ...group("orders", [
+    ["addressSearchPlaceholder", "Search order, name, phone or address...", "အော်ဒါ၊ အမည်၊ ဖုန်း သို့မဟုတ် လိပ်စာ ရှာရန်..."],
     ["allOrders", "All delivery orders", "ပို့ဆောင်ရေးအော်ဒါအားလုံး"],
     ["currentView", "Current operation order view", "လက်ရှိလုပ်ငန်းအော်ဒါ မြင်ကွင်း"],
     ["noActiveAddresses", "No active pickup or shipping addresses. Completed, failed, and cancelled orders are hidden here.", "လက်ရှိပစ္စည်းယူရန် သို့မဟုတ် ပို့ဆောင်ရန်လိပ်စာ မရှိပါ။ ပြီးဆုံး၊ မအောင်မြင်နှင့် ပယ်ဖျက်ထားသောအော်ဒါများကို ဤနေရာတွင် မပြပါ။"],

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   assignDeliveryOrder,
+  splitDeliveryOrder,
   collectRiderHeldFees,
   configureApi,
   createClientAddress,
@@ -86,7 +87,7 @@ const portals = new Set(["client", "rider", "admin"]);
 const portalRoles = {
   client: ["client"],
   rider: ["rider"],
-  admin: ["office_admin", "super_admin"],
+  admin: ["office_admin", "super_admin", "manager", "office_staff"],
 };
 const portalTranslationKeys = {
   client: "common.client",
@@ -369,26 +370,33 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
       }
 
       if (portal === "admin") {
-        setUsers(await fetchUsers());
+        const isOwner = auth?.user?.role === "super_admin";
+        const canFinance = auth?.user?.role !== "office_staff";
+        setUsers(isOwner ? await fetchUsers() : []);
         setCustomers(await fetchCustomers());
         setShops(await fetchShops());
-        const loadedSettings = await fetchSettings();
+        const loadedSettings = isOwner ? await fetchSettings() : [];
         setSettings(loadedSettings);
         applyPublicSettings(loadedSettings, publicSettingsHandlers);
-        setReportData(await fetchReportSummary());
-        setSystemHealth(await fetchSystemHealth());
-        setCommissionRules(await fetchCommissionRules());
-        setFinanceCategories(await fetchFinanceCategories());
-        const financeDefaultFilters = currentMonthDateRange();
-        setFinanceTransactions(await fetchFinanceTransactions(financeDefaultFilters));
-        setFinanceSummary(await fetchFinanceSummary(financeDefaultFilters));
+        if (canFinance) {
+          setReportData(await fetchReportSummary());
+          setSystemHealth(isOwner ? await fetchSystemHealth() : null);
+          setCommissionRules(await fetchCommissionRules());
+          setFinanceCategories(await fetchFinanceCategories());
+          const financeDefaultFilters = currentMonthDateRange();
+          setFinanceTransactions(await fetchFinanceTransactions(financeDefaultFilters));
+          setFinanceSummary(await fetchFinanceSummary(financeDefaultFilters));
+        } else {
+          setReportData(null); setSystemHealth(null); setCommissionRules([]);
+          setFinanceCategories([]); setFinanceTransactions([]); setFinanceSummary(null);
+        }
       }
     } catch (loadError) {
       setError(errorMessage(loadError, translate(activeLocale, "common.somethingWrong")));
     } finally {
       setLoading(false);
     }
-  }, [activeLocale, hasPortalAccess, portal, publicSettingsHandlers]);
+  }, [activeLocale, hasPortalAccess, portal, publicSettingsHandlers, auth?.user?.role]);
 
   const handleForegroundPush = useCallback((payload) => {
     maybePlayPayloadSound(payload);
@@ -518,6 +526,12 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
     let cancelled = false;
     let cleanup = () => {};
 
+    if (auth?.user?.role === "office_staff") {
+      setSocketStatus("disconnected");
+      const timer = window.setInterval(loadData, 15000);
+      return () => window.clearInterval(timer);
+    }
+
     fetchRealtimeToken()
       .then((realtimeAuth) => {
         if (cancelled) {
@@ -557,6 +571,12 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
       cleanup();
     };
   }, [auth, handleRealtimeEvent, hasPortalAccess, loadData, realtimeOrders, realtimeRiders]);
+
+  const splitOrder = async (order, payload) => {
+    const results = await splitDeliveryOrder(order, payload);
+    setOrders((current) => [...results, ...current.filter((item) => !results.some((result) => result._apiId === item._apiId))]);
+    return results;
+  };
 
   const submitOrder = async (order) => {
     const submittedOrder = await createDeliveryOrder(order);
@@ -1019,7 +1039,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
     if (["completed", "failed", "cancelled"].includes(status)) {
       setRiders(await fetchRiders());
 
-      if (status === "completed" && portal === "admin") {
+      if (status === "completed" && portal === "admin" && auth?.user?.role !== "office_staff") {
         setReportData(await fetchReportSummary());
       }
     }
@@ -1147,6 +1167,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
       )}
       {portal === "rider" && (
         <RiderPortal
+          splitOrder={splitOrder}
           appBaseUrl={appBaseUrl}
           appIconUrl={appIconUrl}
           appName={appName}
@@ -1176,6 +1197,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
       )}
       {portal === "admin" && (
         <AdminPortal
+          splitOrder={splitOrder}
           appName={appName}
           appIconUrl={appIconUrl}
           assignRider={assignRider}
@@ -1294,7 +1316,7 @@ function AuthScreen({ appIconUrl = "", appName, onLogin, onRegister, portal, the
   };
 
   return (
-    <div className={`app-root auth-page auth-page-${portal}`} data-theme={theme} style={themeStyle}>
+    <div className={`app-root auth-page auth-compact auth-mode-${mode} auth-page-${portal}`} data-theme={theme} style={themeStyle}>
       <main className="auth-shell">
         <aside className="auth-visual">
           <div className="auth-visual-top">

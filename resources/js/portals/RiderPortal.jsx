@@ -1,3 +1,5 @@
+import { RiderExpenseLedger } from "../components/RiderExpenseLedger";
+import { canSplitOrder, SplitOrderDialog } from "../components/SplitOrderDialog";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import L from "leaflet";
@@ -107,9 +109,14 @@ function shouldDropQueuedLocation(error) {
   return discardableFields.some((field) => validationErrors[field]);
 }
 
-export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disablePushAlerts, enablePushAlerts, mapTileUrl, markNotificationRead, notifications = [], onGpsEvent, onLocation, onLogout, onRefresh, onStartActive, onStopActive, onThemeChange, orders, progressOrder, pushStatus, riders, saveProfile, searchTransferCandidates, socketStatus = "disconnected", theme, transferOrder, user }) {
+export function RiderPortal({ splitOrder, appBaseUrl = "", appIconUrl = "", appName, disablePushAlerts, enablePushAlerts, mapTileUrl, markNotificationRead, notifications = [], onGpsEvent, onLocation, onLogout, onRefresh, onStartActive, onStopActive, onThemeChange, orders, progressOrder, pushStatus, riders, saveProfile, searchTransferCandidates, socketStatus = "disconnected", theme, transferOrder, user }) {
   const { t } = useI18n();
   const [page, setPage] = useStoredState("flowdrop.rider.page", "jobs");
+  const [expenseOrigin, setExpenseOrigin] = useStoredState("flowdrop.rider.expenseOrigin", "jobs");
+  const openExpenses = () => {
+    setExpenseOrigin(page === "account" ? "account" : "jobs");
+    setPage("expenses");
+  };
   const [selectedId, setSelectedId] = useStoredState("flowdrop.rider.selectedOrder", null);
   const rider = riders[0];
   const riderOrders = rider ? orders.filter((order) => order.riderId === rider.id) : [];
@@ -175,6 +182,7 @@ export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disable
               setPage("history");
             }}
             onProgress={progressOrder}
+            onSplit={splitOrder}
             onTransfer={transferOrder}
             onTransferred={() => setSelectedId(null)}
             order={selectedOrder}
@@ -188,14 +196,16 @@ export function RiderPortal({ appBaseUrl = "", appIconUrl = "", appName, disable
     <div className="mobile-app rider-app">
       <MobileTopbar appIconUrl={appIconUrl} appName={appName} compactActions onNotifications={openNotifications} profileMenu={profileMenu} socketStatus={socketStatus} theme={theme} unreadCount={unreadCount} />
       <main className="mobile-content">
-        {page === "jobs" && <RiderJobs gpsTracking={gpsTracking} onOpen={setSelectedId} orders={activeOrders} rider={rider} />}
+        {page === "account" && <RiderExpenseShortcut onOpen={openExpenses} />}
+        {page === "expenses" && <RiderExpenseLedger onBack={() => setPage(expenseOrigin === "account" ? "account" : "jobs")} />}
+        {page === "jobs" && <RiderJobs gpsTracking={gpsTracking} onExpenses={openExpenses} onOpen={setSelectedId} orders={activeOrders} rider={rider} />}
         {page === "history" && <RiderHistory onOpen={setSelectedId} orders={historyOrders} />}
         {page === "gps" && <GpsStatus activeOrders={activeOrders} gpsTracking={gpsTracking} mapTileUrl={mapTileUrl} rider={rider} />}
         {page === "notifications" && <NotificationList notifications={notifications} onDisablePush={disablePushAlerts} onEnablePush={enablePushAlerts} onRead={markNotificationRead} pushStatus={pushStatus} title={t("common.notifications")} />}
         {page === "account" && <RiderAccount onLogout={onLogout} pushStatus={pushStatus} rider={rider} saveProfile={saveProfile} socketStatus={socketStatus} user={user} />}
       </main>
       <MobileNav
-        active={page}
+        active={page === "expenses" ? expenseOrigin : page}
         items={[
           ["jobs", "box", t("rider.nav.jobs"), false, incompleteOrderCount],
           ["history", "clock", t("rider.nav.history")],
@@ -995,7 +1005,19 @@ function useRiderGpsTracking({ activeOrders, appBaseUrl, onGpsEvent, onLocation,
   };
 }
 
-function RiderJobs({ gpsTracking, onOpen, orders, rider }) {
+function RiderExpenseShortcut({ onOpen }) {
+  const { t } = useI18n();
+
+  return (
+    <button className="rider-expense-shortcut" onClick={onOpen} type="button">
+      <span className="rider-expense-shortcut-icon"><Icon name="wallet" size={18} /></span>
+      <span>{t("expense.shortcut")}</span>
+      <Icon name="chevronRight" size={18} />
+    </button>
+  );
+}
+
+function RiderJobs({ gpsTracking, onExpenses, onOpen, orders, rider }) {
   const { locale, t } = useI18n();
   const gpsLabel = gpsTracking.dutyActive
     ? (gpsTracking.lastSentAt
@@ -1028,6 +1050,7 @@ function RiderJobs({ gpsTracking, onOpen, orders, rider }) {
         <div className="glass"><small>{t("rider.jobs.activeJobs")}</small><strong>{orders.length}</strong></div>
         <div className="glass"><small>{t("rider.jobs.cashHeld")}</small><strong>{localizedMoney(rider.cashHeld, locale, t)}</strong></div>
       </section>
+      <RiderExpenseShortcut onOpen={onExpenses} />
       <section className="section-block">
         <div className="section-heading"><div><span className="eyebrow">{t("rider.jobs.today")}</span><h2>{t("rider.jobs.activeAssignments")}</h2></div></div>
         <div className="delivery-list">
@@ -1123,7 +1146,32 @@ function RiderHistory({ onOpen, orders }) {
   );
 }
 
-function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, onTransferred, order, onBack, onProgress, searchTransferCandidates }) {
+function RiderStopCard({ type, contact, address, phone }) {
+  const { t } = useI18n();
+  const dialNumber = String(phone || "").replace(/[^\d+]/g, "");
+  const label = t(`rider.detail.${type}`);
+
+  return (
+    <section className={`stop-card rider-stop-card ${type} glass`}>
+      <div className="rider-stop-icon"><Icon name={type === "pickup" ? "box" : "mapPin"} size={19} /></div>
+      <div className="rider-stop-info">
+        <p className="eyebrow">{label}</p>
+        {contact && <h3>{contact}</h3>}
+        {address && <p className="rider-stop-address">{address}</p>}
+        <small>{phone || t("rider.detail.noPhone")}</small>
+      </div>
+      {dialNumber ? (
+        <a aria-label={`${t("rider.detail.call")} · ${label}${contact ? ` · ${contact}` : ""}`} className="btn rider-stop-call" href={`tel:${dialNumber}`}>
+          <Icon name="phone" size={15} /> {t("rider.detail.call")}
+        </a>
+      ) : (
+        <button className="btn rider-stop-call" disabled title={t("rider.detail.noPhone")} type="button"><Icon name="phone" size={15} /> {t("rider.detail.call")}</button>
+      )}
+    </section>
+  );
+}
+
+function RiderJobDetail({ onSplit, gpsTracking, history = false, onComplete, onTransfer, onTransferred, order, onBack, onProgress, searchTransferCandidates }) {
   const { locale, t } = useI18n();
   const [completing, setCompleting] = useState(false);
   const [feeInput, setFeeInput] = useState("");
@@ -1141,14 +1189,11 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
   const [progressing, setProgressing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
   const action = nextRiderActions[order.status];
   const isCompleteStep = action?.[1] === "completed";
   const canReportIssue = !history && !["delivered", "completed", "failed", "cancelled"].includes(order.status);
   const canTransfer = !history && transferableOrderStatuses.has(order.status);
-  const pickupPhoneHref = order.pickupPhone ? `tel:${order.pickupPhone.replace(/[^\d+]/g, "")}` : "";
-  const receiverPhoneHref = order.receiverPhone ? `tel:${order.receiverPhone.replace(/[^\d+]/g, "")}` : "";
-  const pickupMapHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.pickup)}`;
-  const deliveryMapHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.destination)}`;
 
   const errorMessage = (error) =>
     error?.payload?.message ||
@@ -1247,22 +1292,20 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
           <StatusBadge status={order.status} />
         </div>
       </div>
-      <section className="stop-card glass">
-        <div className="stop-heading"><span className="route-marker pickup" /><p className="eyebrow">{t("rider.detail.pickup")}</p></div>
-        <h3>{order.pickupContact}</h3><p>{order.pickup}</p>
-        <div className="action-grid">
-          <a className="btn secondary" href={pickupPhoneHref || undefined}><Icon name="phone" size={15} /> {t("rider.detail.call")}</a>
-          <a className="btn primary" href={pickupMapHref} rel="noreferrer" target="_blank"><Icon name="navigation" size={15} /> {t("rider.detail.navigate")}</a>
-        </div>
-      </section>
-      <section className="stop-card glass">
-        <div className="stop-heading"><span className="route-marker destination" /><p className="eyebrow">{t("rider.detail.delivery")}</p></div>
-        <h3>{order.receiver}</h3><p>{order.destination}</p>
-        <div className="action-grid">
-          <a className="btn secondary" href={receiverPhoneHref || undefined}><Icon name="phone" size={15} /> {t("rider.detail.call")}</a>
-          <a className="btn primary" href={deliveryMapHref} rel="noreferrer" target="_blank"><Icon name="navigation" size={15} /> {t("rider.detail.navigate")}</a>
-        </div>
-      </section>
+      {order.splitFromCode && <p className="muted">{t("split.from")} {order.splitFromCode}</p>}
+      {!history && (canSplitOrder(order) || canTransfer) && <div className="rider-order-actions">
+        {canSplitOrder(order) && <button className="btn secondary" onClick={() => setSplitOpen(true)} type="button"><Icon name="split" size={16} /> {t("split.title")}</button>}
+        {canTransfer && <button className="btn secondary" onClick={() => setTransferOpen(true)} type="button"><Icon name="bike" size={16} /> {t("rider.detail.transferOrder")}</button>}
+      </div>}
+      {splitOpen && <SplitOrderDialog order={order} onSplit={onSplit} close={() => setSplitOpen(false)} />}
+      <RiderStopCard type="pickup" contact={order.pickupContact} address={order.pickup} phone={order.pickupPhone} />
+      <RiderStopCard type="delivery" contact={order.receiver} address={order.destination} phone={order.receiverPhone} />
+      {(order.clientNote?.trim() || order.internalNote?.trim()) && (
+        <section className="rider-order-notes glass">
+          {order.clientNote?.trim() && <div><p className="eyebrow">{t("rider.detail.clientNote")}</p><p className="rider-order-note-text">{order.clientNote}</p></div>}
+          {order.internalNote?.trim() && <div><p className="eyebrow">{t("rider.detail.internalNote")}</p><p className="rider-order-note-text">{order.internalNote}</p></div>}
+        </section>
+      )}
       <section className="order-summary glass">
         <div><small>{t("rider.detail.product")}</small><strong>{order.product}</strong></div>
         <div><small>{t("rider.detail.deliveryFee")}</small><strong>{localizedDeliveryFeeLabel(order, locale, t)}</strong></div>
@@ -1284,11 +1327,6 @@ function RiderJobDetail({ gpsTracking, history = false, onComplete, onTransfer, 
             <small>{t("rider.detail.collectFeeHelp")}</small>
           </div>
         </section>
-      )}
-      {canTransfer && (
-        <button className="btn secondary full transfer-order-trigger" onClick={() => setTransferOpen(true)} type="button">
-          <Icon name="bike" size={16} /> {t("rider.detail.transferOrder")}
-        </button>
       )}
       {actionError && <p className="auth-error request-error">{actionError}</p>}
       {!history && (

@@ -29,6 +29,8 @@ class StoreDeliveryOrderRequest extends FormRequest
         $isOfficeUser = $user?->hasAnyRole([
             User::ROLE_OFFICE_ADMIN,
             User::ROLE_SUPER_ADMIN,
+            User::ROLE_MANAGER,
+            User::ROLE_OFFICE_STAFF,
         ]) ?? false;
         $isClientUser = $user?->role === User::ROLE_CLIENT;
         $requesterRules = $isOfficeUser ? ['nullable'] : ['required'];

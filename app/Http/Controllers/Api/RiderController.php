@@ -63,7 +63,7 @@ class RiderController extends Controller
             'phone' => ['required', 'string', 'max:30', Rule::unique('riders', 'phone'), Rule::unique('users', 'phone')->ignore($linkedUserId)],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('riders', 'email'), Rule::unique('users', 'email')->ignore($linkedUserId)],
             'password' => ['nullable', 'string', 'min:8'],
-            'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('role', User::ROLE_RIDER)],
             'status' => ['nullable', 'in:offline,online,available,busy,on_break,suspended'],
             'vehicle_type' => ['nullable', 'string', 'max:100'],
             'current_area' => ['nullable', 'string', 'max:255'],
@@ -96,7 +96,7 @@ class RiderController extends Controller
             'phone' => ['sometimes', 'required', 'string', 'max:30', Rule::unique('riders', 'phone')->ignore($rider), Rule::unique('users', 'phone')->ignore($linkedUserId)],
             'email' => ['sometimes', 'nullable', 'email', 'max:255', Rule::unique('riders', 'email')->ignore($rider), Rule::unique('users', 'email')->ignore($linkedUserId)],
             'password' => ['nullable', 'string', 'min:8'],
-            'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('role', User::ROLE_RIDER)],
             'status' => ['nullable', 'in:offline,online,available,busy,on_break,suspended'],
             'vehicle_type' => ['nullable', 'string', 'max:100'],
             'current_area' => ['nullable', 'string', 'max:255'],
@@ -126,6 +126,7 @@ class RiderController extends Controller
 
     public function destroy(Request $request, Rider $rider): JsonResponse
     {
+        abort_if(\App\Models\RiderExpense::where('rider_id', $rider->id)->exists(), 422, 'Riders with expense ledger entries cannot be deleted.');
         $snapshot = $rider->only(['code', 'name', 'phone', 'status', 'current_area']);
         $id = $rider->id;
         $rider->delete();
@@ -144,108 +145,20 @@ class RiderController extends Controller
 
     public function collectHeldFees(Request $request, Rider $rider): JsonResponse
     {
-        $validated = $request->validate([
-            'amount' => ['required', 'numeric', 'min:1'],
+        $input = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999'],
             'payment_method' => ['nullable', Rule::in(FinanceTransaction::PAYMENT_METHODS)],
-            'rider_oil_cost' => ['nullable', 'numeric', 'min:0'],
+            'rider_oil_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'note' => ['nullable', 'string', 'max:1000'],
+            'request_key' => ['nullable', 'uuid'],
+            'expense_ids' => ['sometimes', 'array', 'max:100'],
+            'expense_ids.*' => ['required', 'integer', 'distinct', 'min:1'],
+            'expense_versions' => ['sometimes', 'array'],
+            'expense_versions.*' => ['required', 'integer', 'min:0'],
+            'expected_net_amount' => ['nullable', 'numeric', 'min:0'],
+            'expected_cash_held' => ['nullable', 'numeric', 'min:0'],
         ]);
-
-        $result = DB::transaction(function () use ($rider, $request, $validated) {
-            $lockedRider = Rider::query()->lockForUpdate()->findOrFail($rider->id);
-            $cashHeldBefore = (float) $lockedRider->cash_held;
-            $amount = (float) $validated['amount'];
-            $riderOilCost = (float) ($validated['rider_oil_cost'] ?? 0);
-
-            if ($amount > $cashHeldBefore) {
-                throw ValidationException::withMessages([
-                    'amount' => 'Collection amount cannot be greater than the rider cash held.',
-                ]);
-            }
-
-            $cashHeldAfter = $cashHeldBefore - $amount;
-
-            $settlement = RiderSettlement::create([
-                'rider_id' => $lockedRider->id,
-                'collected_by' => $request->user()?->id,
-                'amount' => $amount,
-                'payment_method' => $validated['payment_method'] ?? 'cash',
-                'rider_oil_cost' => $riderOilCost,
-                'cash_held_before' => $cashHeldBefore,
-                'cash_held_after' => $cashHeldAfter,
-                'note' => $validated['note'] ?? null,
-                'collected_at' => now(),
-            ]);
-
-            $lockedRider->update(['cash_held' => $cashHeldAfter]);
-
-            $category = FinanceCategory::deliveryFeeIncomeCategory($request->user()?->id);
-            $financeTransaction = FinanceTransaction::create([
-                'type' => FinanceTransaction::TYPE_INCOME,
-                'category_id' => $category->id,
-                'amount' => $amount,
-                'payment_method' => $settlement->payment_method,
-                'transaction_date' => $settlement->collected_at->toDateString(),
-                'description' => "Delivery fees collected from {$lockedRider->name}.",
-                'reference_type' => RiderSettlement::class,
-                'reference_id' => $settlement->id,
-                'rider_id' => $lockedRider->id,
-                'created_by' => $request->user()?->id,
-                'updated_by' => $request->user()?->id,
-            ]);
-
-            $riderOilTransaction = null;
-
-            if ($riderOilCost > 0) {
-                $oilCategory = FinanceCategory::riderOilExpenseCategory($request->user()?->id);
-                $riderOilTransaction = FinanceTransaction::create([
-                    'type' => FinanceTransaction::TYPE_EXPENSE,
-                    'category_id' => $oilCategory->id,
-                    'amount' => $riderOilCost,
-                    'payment_method' => $settlement->payment_method,
-                    'transaction_date' => $settlement->collected_at->toDateString(),
-                    'description' => "Rider oil cost for {$lockedRider->name}.",
-                    'reference_type' => RiderSettlement::class,
-                    'reference_id' => $settlement->id,
-                    'rider_id' => $lockedRider->id,
-                    'created_by' => $request->user()?->id,
-                    'updated_by' => $request->user()?->id,
-                ]);
-            }
-
-            AdminLog::create([
-                'action' => 'rider_delivery_fees_collected',
-                'subject_type' => Rider::class,
-                'subject_id' => $lockedRider->id,
-                'actor_type' => 'office_admin',
-                'actor_id' => $request->user()?->id,
-                'metadata' => [
-                    'settlement_id' => $settlement->id,
-                    'finance_transaction_id' => $financeTransaction->id,
-                    'rider_oil_transaction_id' => $riderOilTransaction?->id,
-                    'amount' => $amount,
-                    'rider_oil_cost' => $riderOilCost,
-                    'payment_method' => $settlement->payment_method,
-                    'cash_held_before' => $cashHeldBefore,
-                    'cash_held_after' => $cashHeldAfter,
-                ],
-                'note' => $validated['note'] ?? null,
-            ]);
-
-            return [
-                'rider' => $lockedRider->fresh(),
-                'settlement' => $settlement->fresh('collector'),
-                'finance_transaction' => $financeTransaction->fresh('category'),
-                'rider_oil_transaction' => $riderOilTransaction?->fresh('category'),
-            ];
-        });
-
-        return response()->json([
-            'rider' => $this->riderForResponse($result['rider']),
-            'settlement' => $result['settlement'],
-            'finance_transaction' => $result['finance_transaction'],
-            'rider_oil_transaction' => $result['rider_oil_transaction'],
-        ]);
+        return response()->json(app(\App\Services\RiderCashCollector::class)->collect($rider, $request->user(), $input));
     }
 
     public function startActive(Request $request, Rider $rider): JsonResponse
@@ -571,6 +484,8 @@ class RiderController extends Controller
         } elseif ($rider->user_id) {
             $user = $rider->user()->first();
         }
+
+        abort_if($user && $user->role !== User::ROLE_RIDER, 422, 'Only rider accounts can be linked to a rider.');
 
         if (! $user && ! $password) {
             return $rider;

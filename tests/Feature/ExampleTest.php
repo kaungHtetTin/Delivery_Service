@@ -23,6 +23,8 @@ class ExampleTest extends TestCase
 
     public function test_react_app_uses_relative_deployment_paths()
     {
+        // Verify production asset URLs even while a local Vite server is running.
+        app(\Illuminate\Foundation\Vite::class)->useHotFile(storage_path('framework/testing-vite.hot'));
         $response = $this->get('/client');
 
         $response

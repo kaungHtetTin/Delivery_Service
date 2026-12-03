@@ -17,6 +17,10 @@ class User extends Authenticatable
     public const ROLE_RIDER = 'rider';
     public const ROLE_OFFICE_ADMIN = 'office_admin';
     public const ROLE_SUPER_ADMIN = 'super_admin';
+    public const ROLE_MANAGER = 'manager';
+    public const ROLE_OFFICE_STAFF = 'office_staff';
+
+    public const OFFICE_ROLES = [self::ROLE_SUPER_ADMIN, self::ROLE_OFFICE_ADMIN, self::ROLE_MANAGER, self::ROLE_OFFICE_STAFF];
 
     /**
      * The attributes that are mass assignable.
