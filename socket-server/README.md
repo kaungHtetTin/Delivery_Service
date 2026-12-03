@@ -153,6 +153,7 @@ Example body:
 The server emits to:
 
 - `office`
+- `office:operations` (order and tracking events only)
 - `order:{order_id}`
 - `client:{client_user_id}`
 - `rider:{rider_id}`
@@ -168,6 +169,19 @@ Shortcut endpoints are also available:
 All require `X-Socket-Server-Key`.
 
 ## Browser Connection
+
+Office Admin, Super Admin and Manager connect with signed role `office`. Office
+Staff connect with signed role `office_staff` and join only `office:operations`
+and their own `user:{id}` room. Staff cannot watch per-order rooms or receive the
+payment and cash-collection streams. The operations room carries create, update,
+assign/transfer, status, delete and rider-location events; a split publishes an
+update for the original and a create event for each additional order.
+
+`GET /health` advertises `capabilities.officeOperations: true`. Deploy this socket
+server before enabling staff tokens in Laravel/frontend. Existing signed rider,
+client and full office tokens remain compatible. Older servers reject the new
+staff role. Keep the existing environment variables and signing secrets; no new
+environment variable or database migration is required.
 
 Install the client in the Laravel frontend later:
 

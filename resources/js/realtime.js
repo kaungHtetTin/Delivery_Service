@@ -13,9 +13,8 @@ const realtimeEvents = [
   "notification:created",
 ];
 
-export function createRealtimeConnection({ auth, orders = [], riders = [], onEvent, onRefresh, onStatusChange, socketToken = "" }) {
-  const socketUrl = import.meta.env.VITE_SOCKET_URL || "http://127.0.0.1:3000";
-  const enabled = import.meta.env.VITE_SOCKET_ENABLED !== "false";
+export function createRealtimeConnection({ auth, orders = [], riders = [], onEvent, onRefresh, onStatusChange, socketToken = "", getSocketToken, socketUrl = import.meta.env?.VITE_SOCKET_URL || "http://127.0.0.1:3000" }) {
+  const enabled = import.meta.env?.VITE_SOCKET_ENABLED !== "false";
   const socketAuth = buildSocketAuth(auth, orders, riders);
 
   if (!enabled || !socketAuth) {
@@ -28,18 +27,34 @@ export function createRealtimeConnection({ auth, orders = [], riders = [], onEve
   }
 
   let refreshTimer = null;
+  let authRetryTimer = null;
+  let authRetryDelay = 1000;
+  let refreshing = false;
+  let refreshPending = false;
   let active = true;
   const updateStatus = (status) => {
     if (active) {
       onStatusChange?.(status);
     }
   };
-  const scheduleRefresh = (eventName, payload) => {
-    window.clearTimeout(refreshTimer);
-    refreshTimer = window.setTimeout(() => {
-      console.info("[realtime] refetch", { eventName, payload });
-      onRefresh?.();
-    }, 350);
+  const refresh = async () => {
+    refreshTimer = null;
+    if (!active) return;
+    if (refreshing) { refreshPending = true; return; }
+    refreshing = true;
+    try { await onRefresh?.(); }
+    catch (error) { console.warn("[realtime] refresh_failed", { message: error.message }); }
+    finally {
+      refreshing = false;
+      if (active && refreshPending) { refreshPending = false; scheduleRefresh(); }
+    }
+  };
+  const scheduleRefresh = () => {
+    if (!active) return;
+    if (refreshing) { refreshPending = true; return; }
+    // Keep the first timer so a busy event stream cannot postpone refresh forever.
+    if (refreshTimer !== null) return;
+    refreshTimer = globalThis.setTimeout(refresh, 350);
   };
 
   console.info("[realtime] connecting", {
@@ -53,8 +68,19 @@ export function createRealtimeConnection({ auth, orders = [], riders = [], onEve
 
   updateStatus("connecting");
 
+  let initialToken = socketToken;
   const socket = io(socketUrl, {
-    auth: socketToken ? { token: socketToken } : socketAuth,
+    auth: getSocketToken ? (done) => {
+      if (initialToken) { const token = initialToken; initialToken = ""; done({ token }); return; }
+      Promise.resolve().then(getSocketToken).then((credentials) => {
+        if (active) done({ token: credentials.token });
+      }).catch((error) => {
+        if (!active) return;
+        console.warn("[realtime] token_refresh_failed", { message: error.message });
+        updateStatus("disconnected");
+        done({ token: "" });
+      });
+    } : socketToken ? { token: socketToken } : socketAuth,
     transports: ["websocket", "polling"],
     reconnection: true,
     reconnectionAttempts: Infinity,
@@ -74,11 +100,15 @@ export function createRealtimeConnection({ auth, orders = [], riders = [], onEve
   });
 
   socket.on("connect", () => {
+    globalThis.clearTimeout(authRetryTimer);
+    authRetryTimer = null;
+    authRetryDelay = 1000;
     console.info("[realtime] connected", {
       socketId: socket.id,
       transport: socket.io.engine.transport.name,
     });
     updateStatus("connected");
+    scheduleRefresh();
     socketAuth.orderIds.forEach((orderId) => {
       socket.emit("order:watch", orderId, (response) => {
         if (response?.ok === false) {
@@ -98,6 +128,15 @@ export function createRealtimeConnection({ auth, orders = [], riders = [], onEve
       context: error.context,
     });
     updateStatus("disconnected");
+    // Socket.IO retries transport failures itself, but rejected handshakes need
+    // a new connect attempt (and a fresh signed token).
+    if (active && !socket.active && authRetryTimer === null) {
+      authRetryTimer = globalThis.setTimeout(() => {
+        authRetryTimer = null;
+        if (active) socket.connect();
+      }, authRetryDelay);
+      authRetryDelay = Math.min(authRetryDelay * 2, 10000);
+    }
   });
 
   socket.on("disconnect", (reason) => {
@@ -113,13 +152,14 @@ export function createRealtimeConnection({ auth, orders = [], riders = [], onEve
     socket.on(eventName, (payload) => {
       console.info("[realtime] event", { eventName, payload });
       onEvent?.(eventName, payload);
-      scheduleRefresh(eventName, payload);
+      scheduleRefresh();
     });
   });
 
   return () => {
     active = false;
-    window.clearTimeout(refreshTimer);
+    globalThis.clearTimeout(refreshTimer);
+    globalThis.clearTimeout(authRetryTimer);
     realtimeEvents.forEach((eventName) => socket.off(eventName));
     socket.disconnect();
   };
@@ -155,6 +195,8 @@ function socketRole(role) {
   if (role === "client" || role === "rider") {
     return role;
   }
+
+  if (role === "office_staff") return "office_staff";
 
   if (role === "office_admin" || role === "super_admin" || role === "manager") {
     return "office";

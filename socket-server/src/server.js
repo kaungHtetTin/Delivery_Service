@@ -83,6 +83,7 @@ export function createRealtimeServer(config = loadConfig()) {
       ok: true,
       service: "flowdrop-socket-server",
       sockets: io.engine.clientsCount,
+      capabilities: { officeOperations: true },
       uptime: process.uptime(),
       env: config.nodeEnv,
     });
@@ -681,10 +682,14 @@ function readSocketAuth(socket, config) {
 }
 
 function joinBaseRooms(socket, auth) {
-  socket.join(`${auth.role}s`);
+  if (auth.role !== "office_staff") socket.join(`${auth.role}s`);
 
   if (auth.role === "office") {
     socket.join("office");
+  }
+
+  if (auth.role === "office_staff") {
+    socket.join("office:operations");
   }
 
   if (auth.userId) {

@@ -184,13 +184,13 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
   const requiredRoles = portalRoles[portal];
   const hasPortalAccess = auth?.user && requiredRoles.includes(auth.user.role);
   const realtimeOrderIds = useMemo(
-    () => orders
+    () => portal === "admin" ? "" : orders
       .map((order) => order._apiId)
       .filter(Boolean)
       .map(String)
       .sort((first, second) => first.localeCompare(second))
       .join("|"),
-    [orders],
+    [orders, portal],
   );
   const realtimeOrders = useMemo(
     () => realtimeOrderIds
@@ -199,6 +199,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
     [realtimeOrderIds],
   );
   const realtimeRiders = portal === "admin" || portal === "client" ? emptyRealtimeRecords : riders;
+  const currentRealtimeRiderId = portal === "rider" ? riders[0]?._apiId : undefined;
   const pushStorageKey = auth?.user?.id
     ? `flowdrop.firebase.messaging_token.user.${auth.user.id}`
     : "flowdrop.firebase.messaging_token.guest";
@@ -232,7 +233,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
   const handleRealtimeEvent = useCallback((eventName, payload = {}) => {
     if (portal === "rider" && eventName === "order:assigned") {
       const assignedRiderId = payload.rider_id || payload.riderId;
-      const currentRiderId = riders[0]?._apiId;
+      const currentRiderId = currentRealtimeRiderId;
 
       if (String(assignedRiderId || "") === String(currentRiderId || "")) {
         playWorkflowSound("rider_assignment", `rider_assignment:${payload.order_id || payload.id || payload.code || ""}`);
@@ -243,7 +244,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
     if (portal === "client" && eventName === "order:status-updated" && payload.status === "delivered") {
       playWorkflowSound("client_delivered", `client_delivered:${payload.order_id || payload.id || payload.code || ""}`);
     }
-  }, [playWorkflowSound, portal, riders]);
+  }, [playWorkflowSound, portal, currentRealtimeRiderId]);
 
   const clearAuth = () => {
     setAuth(null);
@@ -347,12 +348,12 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
     };
   }, [auth?.token]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ silent = false } = {}) => {
     if (!hasPortalAccess) {
       return;
     }
 
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError("");
 
     try {
@@ -394,9 +395,17 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
     } catch (loadError) {
       setError(errorMessage(loadError, translate(activeLocale, "common.somethingWrong")));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [activeLocale, hasPortalAccess, portal, publicSettingsHandlers, auth?.user?.role]);
+
+  const refreshRealtimeData = useCallback(() => loadData({ silent: true }), [loadData]);
+
+  useEffect(() => {
+    if (!hasPortalAccess || portal !== "admin" || socketStatus !== "disconnected") return undefined;
+    const timer = window.setInterval(refreshRealtimeData, 15000);
+    return () => window.clearInterval(timer);
+  }, [hasPortalAccess, portal, socketStatus, refreshRealtimeData]);
 
   const handleForegroundPush = useCallback((payload) => {
     maybePlayPayloadSound(payload);
@@ -526,12 +535,6 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
     let cancelled = false;
     let cleanup = () => {};
 
-    if (auth?.user?.role === "office_staff") {
-      setSocketStatus("disconnected");
-      const timer = window.setInterval(loadData, 15000);
-      return () => window.clearInterval(timer);
-    }
-
     fetchRealtimeToken()
       .then((realtimeAuth) => {
         if (cancelled) {
@@ -543,9 +546,10 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
           orders: realtimeOrders,
           riders: realtimeRiders,
           onEvent: handleRealtimeEvent,
-          onRefresh: loadData,
+          onRefresh: refreshRealtimeData,
           onStatusChange: setSocketStatus,
           socketToken: realtimeAuth.token,
+          getSocketToken: fetchRealtimeToken,
         });
       })
       .catch((tokenError) => {
@@ -561,7 +565,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
           orders: realtimeOrders,
           riders: realtimeRiders,
           onEvent: handleRealtimeEvent,
-          onRefresh: loadData,
+          onRefresh: refreshRealtimeData,
           onStatusChange: setSocketStatus,
         });
       });
@@ -570,7 +574,7 @@ export default function App({ appBaseUrl = "", apiBaseUrl, initialLocale = "en",
       cancelled = true;
       cleanup();
     };
-  }, [auth, handleRealtimeEvent, hasPortalAccess, loadData, realtimeOrders, realtimeRiders]);
+  }, [auth, handleRealtimeEvent, hasPortalAccess, refreshRealtimeData, realtimeOrders, realtimeRiders]);
 
   const splitOrder = async (order, payload) => {
     const results = await splitDeliveryOrder(order, payload);

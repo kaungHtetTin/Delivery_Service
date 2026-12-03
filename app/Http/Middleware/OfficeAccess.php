@@ -17,7 +17,7 @@ class OfficeAccess
             abort_if($ownerOnly && $user->role !== User::ROLE_SUPER_ADMIN, 403, 'Only the business owner can manage accounts and system settings.');
 
             if ($user->role === User::ROLE_OFFICE_STAFF) {
-                $restricted = $request->is('api/finance/*', 'api/rider-expenses*', 'api/commission-rules*', 'api/payments*', 'api/reports/*', 'api/riders/*/settlements', 'api/realtime/token');
+                $restricted = $request->is('api/finance/*', 'api/rider-expenses*', 'api/commission-rules*', 'api/payments*', 'api/reports/*', 'api/riders/*/settlements');
                 $riderWrite = ! $request->isMethod('GET') && $request->is('api/riders', 'api/riders/*');
                 abort_if($restricted || $riderWrite, 403, 'Financial information and rider account changes are not available to office staff.');
             }

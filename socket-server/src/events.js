@@ -9,6 +9,10 @@ const eventTypeMap = {
   "notification.created": "notification:created",
 };
 
+const officeOperationEvents = new Set([
+  "order:created", "order:updated", "order:assigned", "order:status-updated", "order.deleted",
+]);
+
 export function emitDomainEvent(io, payload) {
   const event = normalizeDomainEvent(payload);
   const rooms = resolveRooms(event);
@@ -50,6 +54,7 @@ function resolveRooms(event) {
 
   if (recipients.office !== false) {
     rooms.add("office");
+    if (officeOperationEvents.has(event.name)) rooms.add("office:operations");
   }
 
   addRoom(rooms, "order", resolveOrderId(event));
@@ -77,6 +82,7 @@ function resolveRiderLocationRooms(event) {
 
   if (recipients.office !== false) {
     rooms.add("office");
+    rooms.add("office:operations");
   }
 
   addRoom(rooms, "rider", riderId);

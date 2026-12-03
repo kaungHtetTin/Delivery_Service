@@ -22,7 +22,7 @@ class OfficeAccessTest extends TestCase
             $this->getJson('/api/'.$path)->assertOk();
         }
         $this->getJson('/api/riders')->assertJsonMissingPath('data.0.cash_held');
-        foreach (['reports/summary', 'finance/transactions', 'finance/transactions/summary', 'commission-rules', 'payments', 'users', 'settings', 'system/health', 'admin-logs', 'realtime/token'] as $path) {
+        foreach (['reports/summary', 'finance/transactions', 'finance/transactions/summary', 'commission-rules', 'payments', 'users', 'settings', 'system/health', 'admin-logs'] as $path) {
             $this->getJson('/api/'.$path)->assertForbidden();
         }
         $this->patchJson('/api/riders/'.$rider->id, ['user_id' => $staff->id])->assertForbidden();

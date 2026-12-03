@@ -49,7 +49,7 @@ export function verifyRealtimeToken(token, secret) {
 export function normalizeAuthPayload(payload = {}) {
   const role = String(payload.role || "").toLowerCase();
 
-  if (!["office", "rider", "client"].includes(role)) {
+  if (!["office", "office_staff", "rider", "client"].includes(role)) {
     return null;
   }
 
@@ -57,7 +57,7 @@ export function normalizeAuthPayload(payload = {}) {
     role,
     userId: payload.userId ? String(payload.userId) : "",
     riderId: payload.riderId ? String(payload.riderId) : "",
-    orderIds: Array.isArray(payload.orderIds) ? payload.orderIds.map(String).filter(Boolean) : [],
+    orderIds: role !== "office_staff" && Array.isArray(payload.orderIds) ? payload.orderIds.map(String).filter(Boolean) : [],
   };
 }
 

@@ -56,6 +56,10 @@ class RealtimeTokenController extends Controller
             return 'client';
         }
 
+        if ($user->role === User::ROLE_OFFICE_STAFF) {
+            return 'office_staff';
+        }
+
         if (in_array($user->role, [User::ROLE_OFFICE_ADMIN, User::ROLE_SUPER_ADMIN, User::ROLE_MANAGER, User::ROLE_OFFICE_STAFF], true)) {
             return 'office';
         }
@@ -70,7 +74,7 @@ class RealtimeTokenController extends Controller
 
     private function orderIdsForUser(User $user, string $role): array
     {
-        if ($role === 'office') {
+        if (in_array($role, ['office', 'office_staff'], true)) {
             return [];
         }
 

@@ -2,6 +2,12 @@
 
 This document defines the native Android rider app UI and UX. The goal is to match the current rider webapp as closely as possible while implementing it with Android Java and XML.
 
+## Split-success crash fix — 2026-12-03
+
+The native app guards asynchronous detail responses by the requesting screen instance, selected order and Activity lifecycle. This fixes the physical-device crash in `MainActivity.renderJobDetail` when a delayed detail refresh returned after a successful split had navigated to Jobs. Tab/login navigation clears selected detail state. Split success and job action callbacks also avoid updating obsolete screens.
+
+The Android project's `JobDetailNavigationRaceTest` covers split success with a delayed refresh, Back during the initial detail request, and reopening the same order while an earlier response is pending. Tests use fake API responses and do not split production orders. The split API request key and version checks are unchanged.
+
 ## Native expense update — 2026-12-03
 
 - The Jobs expense shortcut sits below the Active Jobs / Cash Held metrics. Jobs and Account use the same compact wallet-and-chevron row, labelled Expenses.
